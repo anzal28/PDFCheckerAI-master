@@ -6,26 +6,40 @@
 <title>Robux Sender (Visual Demo)</title>
 <style>
   :root{
-    --bg:#121215; --surface:#1e1f24; --surface2:#2a2b32; --text:#f4f4f6; --muted:#9a9ba6;
-    --accent:#2f6bff; --green:#00b06f; --red:#e5484d; --gold:#ffd23f;
+    --bg:#ffffff; --surface:#f2f4f5; --surface2:#e3e6e8; --text:#1a1b1e; --muted:#6b6e76;
+    --accent:#335fff; --green:#00b06f; --red:#e5484d; --gold:#ffd23f;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
-  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--surface);position:sticky;top:0;z-index:5}
+  header{display:flex;align-items:center;padding:0 20px;height:56px;background:var(--bg);border-bottom:1px solid #dde0e3;position:fixed;top:0;left:0;right:0;z-index:5}
+  .hr{margin-left:auto;display:flex;gap:10px;align-items:center}
+  .spacer{height:56px}
   header h1{font-size:18px;margin:0}
   .pill{display:flex;align-items:center;gap:8px;background:var(--surface2);padding:8px 14px;border-radius:999px;font-weight:700}
   .pill input{width:90px;background:transparent;border:none;color:var(--text);font:inherit;font-weight:700;outline:none;border-bottom:1px dashed var(--muted)}
   .rb{display:inline-block;width:18px;height:18px;background:var(--gold);transform:rotate(45deg) scale(.75);border-radius:3px;box-shadow:inset 0 0 0 3px #b8860b;position:relative}
-  .rb::after{content:"";position:absolute;inset:5px;background:var(--bg);border-radius:1px}
+  .rb.dk{background:#1a1b1e;box-shadow:none}
+  .rb::after{content:"";position:absolute;inset:5px;background:var(--surface2);border-radius:1px}
+  body{padding-left:240px}
+  @media(max-width:900px){body{padding-left:0}.side{display:none}}
+  .side{position:fixed;left:0;top:56px;bottom:0;width:240px;padding:12px;background:var(--bg);border-right:1px solid #dde0e3;overflow:auto}
+  .side a{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;font-weight:600;font-size:15px;color:var(--text);text-decoration:none;cursor:default}
+  .side a:hover{background:var(--surface)} .side a.on{background:var(--surface)}
+  .side i{width:22px;text-align:center;font-style:normal}
+  .banner{background:#fff4c2;color:#6b5200;text-align:center;font-size:12px;padding:5px;font-weight:600}
+  .topnav{display:flex;gap:22px;margin-left:24px;font-weight:600;font-size:14px;color:var(--text)}
+  .logo{font-weight:900;letter-spacing:1px;font-size:18px;background:var(--text);color:#fff;padding:2px 8px;border-radius:6px}
+  .sendbtn{background:var(--surface2);border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:default}
+  .hero{grid-column:1/-1;text-align:center;font-size:34px;font-weight:800;padding:18px 0 4px}
   main{max-width:1000px;margin:0 auto;padding:20px;display:grid;gap:20px;grid-template-columns:1fr 1fr}
   @media(max-width:760px){main{grid-template-columns:1fr}}
   .card{background:var(--surface);border-radius:16px;padding:18px}
   h2{margin:0 0 12px;font-size:16px}
   label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
-  input.f{width:100%;padding:12px;border-radius:10px;border:1px solid #3a3b44;background:var(--surface2);color:var(--text);font-size:15px;outline:none}
+  input.f{width:100%;padding:12px;border-radius:10px;border:1px solid #cfd3d7;background:var(--surface2);color:var(--text);font-size:15px;outline:none}
   input.f:focus{border-color:var(--accent)}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  .chip{background:var(--surface2);border:1px solid #3a3b44;color:var(--text);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+  .chip{background:var(--surface2);border:1px solid #cfd3d7;color:var(--text);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
   .chip:hover{border-color:var(--accent)}
   .amount{display:flex;align-items:center;gap:10px}
   .amount input[type=range]{flex:1;accent-color:var(--accent)}
@@ -38,7 +52,7 @@
   /* stage */
   .stage{position:relative;height:200px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;overflow:hidden;background:var(--surface2);border-radius:12px;margin-bottom:14px}
   .av{width:84px;text-align:center;z-index:2}
-  .av .face{width:70px;height:70px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;transition:transform .3s}
+  .av .face{box-shadow:0 2px 6px #0003;width:70px;height:70px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;transition:transform .3s}
   .av .name{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .av.pop .face{transform:scale(1.2)}
   .coin{position:absolute;width:20px;height:20px;background:var(--gold);border-radius:4px;box-shadow:inset 0 0 0 3px #b8860b,0 0 10px var(--gold);z-index:1;pointer-events:none}
@@ -46,21 +60,32 @@
   .float{position:absolute;font-weight:800;color:var(--green);animation:fl 1.2s ease-out forwards;z-index:3}
   @keyframes fl{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-40px)}}
   ul{list-style:none;margin:0;padding:0}
-  li.h{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2f3038;font-size:14px}
+  li.h{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #dde0e3;font-size:14px}
   li.h:last-child{border:none}
   .empty{color:var(--muted);font-size:14px}
   .note{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px}
-  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--green);color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;transition:transform .35s}
+  .toast{z-index:9;position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--green);color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;transition:transform .35s}
   .toast.show{transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
 <header>
-  <h1>Robux Sender <small style="color:var(--muted);font-weight:400">· visual demo</small></h1>
-  <div class="pill" title="Edit your pretend balance"><span class="rb"></span><input id="balance" type="number" min="0" value="5000"></div>
+  <span class="logo">DEMO</span>
+  <nav class="topnav"><span>Charts</span><span>Marketplace</span><span>Create</span><span>Robux</span></nav>
+  <div class="hr">
+    <div class="pill" title="Edit your pretend balance"><span class="rb"></span><input id="balance" type="number" min="0" value="5000"></div>
+    <button class="sendbtn" onclick="document.getElementById('user').focus()">⬆ Send</button>
+  </div>
 </header>
+<div class="spacer"></div>
+<div class="banner">Visual demo: pretend Robux, nothing is real or sent anywhere</div>
+<aside class="side">
+  <a>🧑 <b>You</b></a><a><i>🏠</i>Home</a><a><i>👤</i>Profile</a><a><i>💬</i>Messages</a><a><i>👥</i>Friends</a>
+  <a><i>🧍</i>Avatar</a><a><i>🎒</i>Inventory</a><a><i>🔁</i>Trade</a><a class="on"><i>💎</i>Robux</a><a><i>🎁</i>Gift Cards</a>
+</aside>
 
 <main>
+  <div class="hero">Send Robux to a friend</div>
   <section class="card">
     <h2>Send Robux</h2>
     <div class="stage" id="stage">
