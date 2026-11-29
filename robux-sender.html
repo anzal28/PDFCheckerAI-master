@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robux Sender (Visual Demo)</title>
+<style>
+  :root{
+    --bg:#121215; --surface:#1e1f24; --surface2:#2a2b32; --text:#f4f4f6; --muted:#9a9ba6;
+    --accent:#2f6bff; --green:#00b06f; --red:#e5484d; --gold:#ffd23f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--surface);position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0}
+  .pill{display:flex;align-items:center;gap:8px;background:var(--surface2);padding:8px 14px;border-radius:999px;font-weight:700}
+  .pill input{width:90px;background:transparent;border:none;color:var(--text);font:inherit;font-weight:700;outline:none;border-bottom:1px dashed var(--muted)}
+  .rb{display:inline-block;width:18px;height:18px;background:var(--gold);transform:rotate(45deg) scale(.75);border-radius:3px;box-shadow:inset 0 0 0 3px #b8860b;position:relative}
+  .rb::after{content:"";position:absolute;inset:5px;background:var(--bg);border-radius:1px}
+  main{max-width:1000px;margin:0 auto;padding:20px;display:grid;gap:20px;grid-template-columns:1fr 1fr}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  .card{background:var(--surface);border-radius:16px;padding:18px}
+  h2{margin:0 0 12px;font-size:16px}
+  label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
+  input.f{width:100%;padding:12px;border-radius:10px;border:1px solid #3a3b44;background:var(--surface2);color:var(--text);font-size:15px;outline:none}
+  input.f:focus{border-color:var(--accent)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .chip{background:var(--surface2);border:1px solid #3a3b44;color:var(--text);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+  .chip:hover{border-color:var(--accent)}
+  .amount{display:flex;align-items:center;gap:10px}
+  .amount input[type=range]{flex:1;accent-color:var(--accent)}
+  .amount .big{display:flex;align-items:center;gap:6px;font-size:26px;font-weight:800}
+  .amount .big input{width:130px;font-size:26px;font-weight:800;background:transparent;border:none;border-bottom:2px solid var(--accent);color:var(--text);outline:none}
+  button.send{width:100%;margin-top:18px;padding:14px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button.send:disabled{opacity:.4;cursor:not-allowed}
+  button.send:hover:not(:disabled){filter:brightness(1.1)}
+  .err{color:var(--red);font-size:13px;min-height:18px;margin-top:8px}
+  /* stage */
+  .stage{position:relative;height:200px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;overflow:hidden;background:var(--surface2);border-radius:12px;margin-bottom:14px}
+  .av{width:84px;text-align:center;z-index:2}
+  .av .face{width:70px;height:70px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;transition:transform .3s}
+  .av .name{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .av.pop .face{transform:scale(1.2)}
+  .coin{position:absolute;width:20px;height:20px;background:var(--gold);border-radius:4px;box-shadow:inset 0 0 0 3px #b8860b,0 0 10px var(--gold);z-index:1;pointer-events:none}
+  .coin::after{content:"";position:absolute;inset:6px;background:var(--surface2)}
+  .float{position:absolute;font-weight:800;color:var(--green);animation:fl 1.2s ease-out forwards;z-index:3}
+  @keyframes fl{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-40px)}}
+  ul{list-style:none;margin:0;padding:0}
+  li.h{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2f3038;font-size:14px}
+  li.h:last-child{border:none}
+  .empty{color:var(--muted);font-size:14px}
+  .note{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--green);color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;transition:transform .35s}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Robux Sender <small style="color:var(--muted);font-weight:400">· visual demo</small></h1>
+  <div class="pill" title="Edit your pretend balance"><span class="rb"></span><input id="balance" type="number" min="0" value="5000"></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Send Robux</h2>
+    <div class="stage" id="stage">
+      <div class="av" id="me"><div class="face" style="background:#2f6bff">Y</div><div class="name">You</div></div>
+      <div class="av" id="them"><div class="face" id="themFace" style="background:#555">?</div><div class="name" id="themName">Recipient</div></div>
+    </div>
+
+    <label for="user">Send to (any username)</label>
+    <input id="user" class="f" placeholder="e.g. Builderman" maxlength="20" autocomplete="off">
+    <div class="chips" id="recent"></div>
+
+    <label>Amount</label>
+    <div class="amount">
+      <input id="slider" type="range" min="1" max="5000" value="100">
+      <div class="big"><span class="rb"></span><input id="amount" type="number" min="1" value="100"></div>
+    </div>
+    <div class="chips">
+      <button class="chip" data-a="10">10</button><button class="chip" data-a="50">50</button>
+      <button class="chip" data-a="100">100</button><button class="chip" data-a="500">500</button>
+      <button class="chip" data-a="1000">1,000</button><button class="chip" data-a="max">Max</button>
+    </div>
+
+    <div class="err" id="err"></div>
+    <button class="send" id="send" disabled>Send Robux</button>
+  </section>
+
+  <section class="card">
+    <h2>Activity</h2>
+    <ul id="history"><li class="empty">Nothing sent yet.</li></ul>
+  </section>
+
+  <p class="note">Demo only: the Robux here are pretend and nothing is sent to anyone on the real platform.</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const balance=$('balance'), user=$('user'), amount=$('amount'), slider=$('slider'),
+      send=$('send'), err=$('err'), stage=$('stage'), history=$('history');
+let recent = [], busy = false;
+
+const colors = ['#e5484d','#f76b15','#ffb224','#30a46c','#0091ff','#8e4ec6','#d6409f'];
+const colorFor = s => colors[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%colors.length];
+const bal = () => Math.max(0, Math.floor(+balance.value || 0));
+const amt = () => Math.max(0, Math.floor(+amount.value || 0));
+const fmt = n => n.toLocaleString();
+
+function syncSlider(){
+  slider.max = Math.max(1, bal());
+  slider.value = Math.min(amt(), slider.max);
+}
+function validate(){
+  const name = user.value.trim(), a = amt();
+  let m = '';
+  if(name && !/^[A-Za-z0-9_]{3,20}$/.test(name)) m = 'Usernames are 3–20 letters, numbers or _';
+  else if(a > bal()) m = 'Not enough Robux';
+  else if(a < 1) m = 'Enter at least 1 Robux';
+  err.textContent = m;
+  send.disabled = busy || !!m || !name;
+  send.textContent = a > 0 ? `Send ${fmt(a)} Robux` : 'Send Robux';
+}
+function updateRecipient(){
+  const n = user.value.trim();
+  $('themName').textContent = n || 'Recipient';
+  $('themFace').textContent = n ? n[0].toUpperCase() : '?';
+  $('themFace').style.background = n ? colorFor(n) : '#555';
+}
+function renderRecent(){
+  $('recent').innerHTML = recent.slice(0,5).map(r=>`<button class="chip" data-u="${r}">${r}</button>`).join('');
+}
+
+user.oninput = ()=>{updateRecipient();validate()};
+amount.oninput = ()=>{syncSlider();validate()};
+slider.oninput = ()=>{amount.value = slider.value;validate()};
+balance.oninput = ()=>{syncSlider();validate()};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+  amount.value = b.dataset.a==='max' ? bal() : b.dataset.a; syncSlider(); validate();
+});
+$('recent').onclick = e=>{ if(e.target.dataset.u){user.value=e.target.dataset.u;updateRecipient();validate();} };
+
+function flyCoins(n){
+  const s = stage.getBoundingClientRect();
+  const from = $('me').getBoundingClientRect(), to = $('them').getBoundingClientRect();
+  const x0 = from.left - s.left + 55, x1 = to.left - s.left + 25, y = s.height/2 - 10;
+  for(let i=0;i<n;i++){
+    const c = document.createElement('div'); c.className='coin'; stage.appendChild(c);
+    const dy = (Math.random()-.5)*60, delay = i*70;
+    c.animate([
+      {transform:`translate(${x0}px,${y}px) scale(.6)`,opacity:0},
+      {transform:`translate(${(x0+x1)/2}px,${y-70+dy}px) scale(1.1) rotate(180deg)`,opacity:1,offset:.5},
+      {transform:`translate(${x1}px,${y+dy/3}px) scale(.7) rotate(360deg)`,opacity:0}
+    ],{duration:900,delay,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>c.remove();
+  }
+  return 900 + n*70;
+}
+function countTo(from,to,ms){
+  const t0 = performance.now();
+  (function step(t){
+    const p = Math.min(1,(t-t0)/ms);
+    balance.value = Math.round(from + (to-from)*p);
+    if(p<1) requestAnimationFrame(step);
+  })(t0);
+}
+
+send.onclick = ()=>{
+  const name = user.value.trim(), a = amt(), start = bal();
+  busy = true; validate();
+  const coins = Math.min(30, Math.max(5, Math.ceil(a/40)));
+  const dur = flyCoins(coins);
+  countTo(start, start - a, dur);
+  setTimeout(()=>{
+    $('them').classList.add('pop'); setTimeout(()=>$('them').classList.remove('pop'),400);
+    const f = document.createElement('div'); f.className='float'; f.textContent = `+${fmt(a)}`;
+    f.style.left = ($('them').offsetLeft + 20)+'px'; f.style.top='40px'; stage.appendChild(f);
+    setTimeout(()=>f.remove(),1200);
+
+    if(history.querySelector('.empty')) history.innerHTML='';
+    const li = document.createElement('li'); li.className='h';
+    li.innerHTML = `<span>Sent to <b>${name.replace(/</g,'&lt;')}</b></span><span style="color:var(--red)">−${fmt(a)}</span>`;
+    history.prepend(li);
+    recent = [name, ...recent.filter(r=>r!==name)];
+    renderRecent();
+
+    const t = $('toast'); t.textContent = `Sent ${fmt(a)} Robux to ${name}!`;
+    t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500);
+    busy = false; syncSlider(); amount.value = Math.min(amt(), bal()) || ''; validate();
+  }, dur);
+};
+
+updateRecipient(); syncSlider(); validate();
+</script>
+</body>
+</html>
