@@ -150,8 +150,8 @@ const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.autoClear = false; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
-const FOG_BASE = new THREE.Color(0xa6c8de);
-const scene = new THREE.Scene(); scene.background = FOG_BASE.clone(); scene.fog = new THREE.Fog(0xa6c8de, 35, 135);
+const FOG_BASE = new THREE.Color(0xd9d3c4);
+const scene = new THREE.Scene(); scene.background = FOG_BASE.clone(); scene.fog = new THREE.Fog(0xd9d3c4, 30, 100);
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 300); camera.rotation.order = 'YXZ'; scene.add(camera);
 const viewScene = new THREE.Scene(), viewCam = new THREE.PerspectiveCamera(75, 1, .01, 10); viewScene.add(viewCam);
 const psScale = { value: 400 };
@@ -162,16 +162,16 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-const hemi = new THREE.HemisphereLight(0xd6ecff, 0x6d7f90, .3); scene.add(hemi);
-const rig = []; for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xe8f4ff, .7, 30, 1.4); scene.add(l); rig.push(l); }
+const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8a7f70, .4); scene.add(hemi);
+const rig = []; for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xfff1dc, .4, 26, 1.4); scene.add(l); rig.push(l); }
 const flameLight = new THREE.PointLight(0xff8a3d, 0, 6, 1.8); scene.add(flameLight);
 const impLight = new THREE.PointLight(0xffaa55, 0, 16, 1.4); scene.add(impLight);
 const fxLight = new THREE.PointLight(0xff8a3d, 0, 9, 1.5); scene.add(fxLight);
 
 /* =====================================================================
-   WORLD: a huge, stocked, frozen supermarket
+   WORLD: a big retro supermarket (low ceiling, fluorescent tubes, striped floor)
    ===================================================================== */
-const CEIL = 9;
+const CEIL = 4.3;
 const obstacles = [];            // AABBs (x0,x1,z0,z1) used for collision + "no ice here"
 const addObs = (x0, x1, z0, z1) => obstacles.push({ x0, x1, z0, z1 });
 const pick = a => a[(Math.random() * a.length) | 0];
@@ -182,7 +182,7 @@ function mkBox(w, h, d, color, x, y, z, opts = {}) {
 }
 function labelTex(text, w, h, bg, fg, font = 'bold 64px system-ui,sans-serif') {
   const c = mkCanvas(w, h), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+  g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
   g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
@@ -190,117 +190,127 @@ function sign(text, w, h, x, y, z, ry, bg, fg, font) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: labelTex(text, 512, Math.round(512 * h / w), bg, fg, font), side: THREE.DoubleSide }));
   m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m;
 }
-const SB = [], PB = [], CYL = [], FRUIT = [], SNOW = [], ICICLE = [], GL = [];
+const SERIF = 'bold 40px Georgia, "Times New Roman", serif';
+const SB = [], PB = [], CYL = [], FRUIT = [], GL = [];
 const sb = (x, y, z, w, h, d, c) => SB.push({ x, y, z, w, h, d, c });
-const PAL = [0xe63946, 0xf4a261, 0x2a9d8f, 0xe9c46a, 0x457b9d, 0x8ecae6, 0x9b5de5, 0x06d6a0, 0xef476f, 0xffd166, 0xffffff, 0x3a86ff, 0xfb5607];
-const BREAD = [0xc68642, 0xd9a05b, 0x8d5524, 0xe0b872, 0xb5651d];
+const RETRO = [0xf2c230, 0xd62828, 0x1d6fb8, 0xf77f00, 0xf4efe6, 0x2a9d8f, 0xe9c46a, 0xc0392b, 0x8ecae6, 0xfcbf49];
+const BREAD = [0xc68642, 0xd9a05b, 0x8d5524, 0xe0b872, 0xb5651d, 0xf0d9b5];
+const SALMON = '#d9917a', CREAM = '#f4efe6';
 
-// environment map: gives the ice, metal and glass real reflections
+// environment map: fluorescent-lit room reflections for glossy surfaces
 {
   const pm = new THREE.PMREMGenerator(renderer), c = mkCanvas(1024, 512), g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#f4fbff'); gr.addColorStop(.3, '#cfe6f5'); gr.addColorStop(.5, '#8fa9bb'); gr.addColorStop(1, '#3d4a56');
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#fffaf0'); gr.addColorStop(.35, '#e9e1cf'); gr.addColorStop(.5, '#b9b19f'); gr.addColorStop(1, '#6b6558');
   g.fillStyle = gr; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#ffffff';
-  for (let i = 0; i < 16; i++) g.fillRect(i * 64 + 8, 60, 44, 36);
+  for (let i = 0; i < 24; i++) g.fillRect(i * 43 + 4, 70, 34, 14);
   const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide })));
   scene.environment = pm.fromScene(es, .03).texture; pm.dispose();
 }
-// floor tiles
+// striped waxed linoleum floor (stripes run along the aisles)
 {
-  const c = mkCanvas(512, 512), g = c.getContext('2d');
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#d6d2c4' : '#e9e5d9'; g.fillRect(x * 128, y * 128, 128, 128); }
-  for (let i = 0; i < 3500; i++) { g.fillStyle = `rgba(0,0,0,${rnd(.02, .07)})`; g.fillRect(rnd(512), rnd(512), rnd(1, 4), rnd(1, 4)); }
-  g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, 512); g.moveTo(0, i * 128); g.lineTo(512, i * 128); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ROOM_W / 4.8, ROOM_D / 4.8); t.anisotropy = 8;
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: t, roughness: .3 }));
+  const c = mkCanvas(512, 512), g = c.getContext('2d'), bands = ['#eadfc6', '#dcb27a', '#f0e8d4', '#c98d57', '#eadfc6', '#d9a566', '#f3ecda', '#b47a4c'];
+  bands.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, i * 64, 512, 64); });
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${rnd(.03, .09)})`; g.fillRect(rnd(512), rnd(512), rnd(1, 3), rnd(1, 3)); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ROOM_W / 9.6, ROOM_D / 9.6); t.anisotropy = 8;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: t, roughness: .25, envMapIntensity: .3 }));
   f.rotation.x = -Math.PI / 2; scene.add(f);
 }
-// walls + ceiling + storefront
+// walls, ceiling, storefront
 {
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe3eaf0, roughness: .85 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xece6d6, roughness: .9 });
   const mk = (w, h, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); };
   mk(ROOM_W, CEIL, 0, CEIL / 2, -HZ, 0); mk(ROOM_W, CEIL, 0, CEIL / 2, HZ, Math.PI); mk(ROOM_D, CEIL, -HX, CEIL / 2, 0, Math.PI / 2); mk(ROOM_D, CEIL, HX, CEIL / 2, 0, -Math.PI / 2);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ color: 0x4a545f, roughness: .9 }));
+  // ceiling tiles
+  const tc = mkCanvas(256, 256), tg = tc.getContext('2d'); tg.fillStyle = '#e9e3d3'; tg.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2500; i++) { tg.fillStyle = `rgba(90,80,60,${rnd(.03, .08)})`; tg.fillRect(rnd(256), rnd(256), rnd(1, 3), rnd(1, 3)); }
+  tg.strokeStyle = 'rgba(70,60,45,.45)'; tg.lineWidth = 3; tg.strokeRect(0, 0, 256, 256); tg.beginPath(); tg.moveTo(128, 0); tg.lineTo(128, 256); tg.moveTo(0, 128); tg.lineTo(256, 128); tg.stroke();
+  const ct = new THREE.CanvasTexture(tc); ct.wrapS = ct.wrapT = THREE.RepeatWrapping; ct.repeat.set(ROOM_W / 2.4, ROOM_D / 2.4);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = CEIL; scene.add(ceil);
-  // skylights
-  [[-30, -15], [0, -15], [30, -15], [-30, 15], [0, 15], [30, 15]].forEach(([x, z]) => { const s = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), new THREE.MeshBasicMaterial({ color: 0xcfeaff })); s.rotation.x = Math.PI / 2; s.position.set(x, CEIL - .03, z); scene.add(s); });
-  // baseboards / wall stripes
-  sb(0, .2, -HZ + .06, ROOM_W, .4, .1, '#2a6f9a'); sb(0, .2, HZ - .06, ROOM_W, .4, .1, '#2a6f9a'); sb(-HX + .06, .2, 0, .1, .4, ROOM_D, '#2a6f9a'); sb(HX - .06, .2, 0, .1, .4, ROOM_D, '#2a6f9a');
-  sb(-HX + .06, 3.3, 0, .1, .35, ROOM_D, '#14507a'); sb(HX - .06, 3.3, 0, .1, .35, ROOM_D, '#14507a');
+  // wall colour bands
+  [-1, 1].forEach(s => { sb(s * (HX - .06), 3.25, 0, .1, 1.7, ROOM_D, '#a9c9c4'); sb(s * (HX - .05), 2.35, 0, .12, .12, ROOM_D, '#c0504d'); sb(s * (HX - .06), .2, 0, .1, .4, ROOM_D, '#6e7f86'); });
+  sb(0, .2, -HZ + .06, ROOM_W, .4, .1, '#6e7f86'); sb(0, .2, HZ - .06, ROOM_W, .4, .1, '#6e7f86');
+  sign('GROCERIES', 16, 2, -HX + .14, 3.35, -8, Math.PI / 2, '#a9c9c4', '#1d5fa8', 'bold 190px Georgia, serif');
+  sign('MEATS & DAIRY', 16, 2, HX - .14, 3.35, -8, -Math.PI / 2, '#a9c9c4', '#1d5fa8', 'bold 140px Georgia, serif');
   // storefront glass + doors
-  for (let x = -46; x <= 46; x += 4) { if (Math.abs(x) < 5) continue; GL.push({ x, y: 2.2, z: HZ - .12, w: 3.7, h: 3.6, d: .06 }); sb(x + 2, 2.2, HZ - .1, .3, 4, .3, '#c5ced6'); }
-  GL.push({ x: 0, y: 1.8, z: HZ - .12, w: 8.4, h: 3.6, d: .06 }); sb(-4.4, 1.8, HZ - .1, .25, 3.8, .25, '#c5ced6'); sb(4.4, 1.8, HZ - .1, .25, 3.8, .25, '#c5ced6'); sb(0, 3.75, HZ - .1, 9, .3, .3, '#14507a');
-  sign('WELCOME · FROZEN SUPERMARKET', 9, 1.1, 0, 5.6, HZ - .2, Math.PI, '#0e3a55', '#bfe9ff', 'bold 40px system-ui');
-  // posters on side walls
-  ['SALE 50% OFF', 'FRESH DAILY', 'ICE COLD DEALS', 'MEMBERS SAVE', 'NEW ARRIVALS', 'FROZEN FEST'].forEach((t, i) => {
-    sign(t, 3.6, 2.2, -HX + .12, 5.4, -22 + i * 8.5, Math.PI / 2, '#d62839', '#fff', 'bold 40px system-ui');
-    sign(t, 3.6, 2.2, HX - .12, 5.4, -22 + i * 8.5, -Math.PI / 2, '#1d6fb8', '#fff', 'bold 40px system-ui');
+  for (let x = -46; x <= 46; x += 4) { if (Math.abs(x) < 5) continue; GL.push({ x, y: 2.0, z: HZ - .12, w: 3.7, h: 3.7, d: .06 }); sb(x + 2, 2.1, HZ - .1, .25, 4.2, .25, '#c5ced6'); }
+  GL.push({ x: 0, y: 1.8, z: HZ - .12, w: 8.4, h: 3.6, d: .06 }); sb(-4.4, 2.0, HZ - .1, .22, 4.0, .22, '#c5ced6'); sb(4.4, 2.0, HZ - .1, .22, 4.0, .22, '#c5ced6');
+  sign('WELCOME · FROZEN SUPERMARKET', 9, .7, 0, 3.9, HZ - .2, Math.PI, '#0e3a55', '#bfe9ff', 'bold 34px Georgia, serif');
+  ['SALE', 'FRESH DAILY', 'ICE COLD DEALS', 'MEMBERS SAVE', 'NEW ARRIVALS', 'SPECIALS'].forEach((t, i) => {
+    sign(t, 3, 1.3, -HX + .13, 3.0, -22 + i * 8.5, Math.PI / 2, '#d62839', '#fff', 'bold 36px Georgia, serif');
+    sign(t, 3, 1.3, HX - .13, 3.0, -22 + i * 8.5, -Math.PI / 2, '#1d6fb8', '#fff', 'bold 36px Georgia, serif');
   });
 }
-// ceiling structure: trusses, ducts, light strips, icicles
+// fluorescent tubes (long glowing rows, like the reference)
 {
-  for (let z = -26; z <= 26; z += 8) { sb(0, CEIL - .5, z, ROOM_W, .45, .45, '#2c333b'); sb(0, CEIL - 1.1, z, ROOM_W, .15, .15, '#3d4650'); for (let x = -44; x <= 44; x += 4) sb(x, CEIL - .8, z, .12, .8, .12, '#3d4650'); for (let k = 0; k < 40; k++) ICICLE.push({ x: rnd(-46, 46), y: CEIL - .7, z: z + rnd(-.2, .2), len: rnd(.3, 1.5), r: rnd(.03, .09) }); }
-  [-14, 0, 14].forEach(z => { const d = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, ROOM_W - 2, 16), new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: .8, roughness: .4 })); d.rotation.z = Math.PI / 2; d.position.set(0, CEIL - 2.2, z); scene.add(d); });
-  const strips = []; for (let z = -27; z <= 27; z += 4.5) for (let x = -44; x <= 44; x += 8) strips.push({ x, y: CEIL - 1.6, z });
-  const st = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xf6fcff }), strips.length); const m4 = new THREE.Matrix4();
-  strips.forEach((o, i) => { m4.compose(new THREE.Vector3(o.x, o.y, o.z), new THREE.Quaternion(), new THREE.Vector3(5.5, .1, .45)); st.setMatrixAt(i, m4); }); st.frustumCulled = false; scene.add(st);
+  const strips = []; for (let z = -27; z <= 27; z += 3.6) for (let x = -46; x <= 46; x += 2.45) strips.push({ x, z });
+  const st = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xfffdf4 }), strips.length), hs = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: 0xcfc9b8, roughness: .6 }), strips.length), m4 = new THREE.Matrix4();
+  strips.forEach((o, i) => { m4.compose(new THREE.Vector3(o.x, CEIL - .14, o.z), new THREE.Quaternion(), new THREE.Vector3(2.3, .06, .42)); st.setMatrixAt(i, m4); m4.compose(new THREE.Vector3(o.x, CEIL - .08, o.z), new THREE.Quaternion(), new THREE.Vector3(2.38, .08, .55)); hs.setMatrixAt(i, m4); });
+  st.frustumCulled = hs.frustumCulled = false; scene.add(st); scene.add(hs);
 }
-// columns
+// round white columns
 [-36, -12, 12, 36].forEach(x => [-13.75, 5.75, 21].forEach(z => {
-  sb(x, CEIL / 2, z, .8, CEIL, .8, '#e9edf0'); sb(x, 1.1, z, .86, .7, .86, '#2a6f9a'); sb(x, CEIL - 1, z, 1.1, .5, 1.1, '#cfd6dc'); addObs(x - .45, x + .45, z - .45, z + .45);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(.26, .26, CEIL, 20), new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: .5 })); col.position.set(x, CEIL / 2, z); scene.add(col);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .8, 20), new THREE.MeshStandardMaterial({ color: 0xc98d7a, roughness: .6 })); base.position.set(x, .4, z); scene.add(base);
+  addObs(x - .35, x + .35, z - .35, z + .35);
 }));
 
-// stocked shelving
-function stockRow(alongX, a0, a1, y, c, side, maxH, pal) {
-  for (let a = a0; a < a1; a += rnd(.34, .5)) {
-    if (Math.random() < .07) continue;
-    const off = c + side * .34, col = pick(pal || PAL);
-    if (Math.random() < .35) { const r = rnd(.07, .1), hh = rnd(.14, .22); for (let k = 0; k < 2; k++) CYL.push({ x: alongX ? a : off, y: y + hh / 2 + k * hh, z: alongX ? off : a, r, h: hh, c: col }); }
-    else { const w = rnd(.16, .3), h = rnd(.2, maxH); PB.push({ x: alongX ? a : off, y: y + h / 2, z: alongX ? off : a, sx: alongX ? w : .4, sy: h, sz: alongX ? .4 : w, c: col }); }
+// stocked shelving: runs of identical cartons / jars stacked tight, like a real store
+function stockRow(alongX, a0, a1, y, c, side, cl, pal) {
+  pal = pal || RETRO; let a = a0;
+  while (a < a1) {
+    const col = pick(pal), kind = Math.random(), run = (4 + Math.random() * 9) | 0;
+    if (kind < .28) {
+      const r = rnd(.05, .075), hh = rnd(.1, .16), k = Math.max(1, Math.floor(cl / hh));
+      for (let j = 0; j < run && a < a1; j++, a += r * 2.05) for (let q = 0; q < k; q++) for (let dp = 0; dp < 2; dp++) { const off = c + side * (.2 + dp * r * 2.1); CYL.push({ x: alongX ? a : off, y: y + hh / 2 + q * hh, z: alongX ? off : a, r, h: hh, c: col }); }
+    } else {
+      const w = rnd(.16, .3), d = .46, k = Math.random() < .45 ? 1 : Math.max(1, Math.floor(cl / rnd(.1, .16))), h = cl * .97 / k, off = c + side * .4;
+      for (let j = 0; j < run && a < a1; j++, a += w * 1.02) for (let q = 0; q < k; q++) PB.push({ x: alongX ? a : off, y: y + h / 2 + q * h, z: alongX ? off : a, sx: alongX ? w : d, sy: h * .98, sz: alongX ? d : w, c: col });
+    }
+    a += .04;
   }
 }
-const GXL = 34, AISLE_Z = [-17, -10.5, -4, 2.5, 9], AISLE_NAME = ['FROZEN FOODS', 'SNACKS & SWEETS', 'DRINKS', 'BREAD & CEREAL', 'DAIRY & ICE CREAM'];
+function endStack(x, z) {
+  sb(x, .36, z, 1.0, .72, 1.3, SALMON); sb(x, .74, z, 1.06, .04, 1.36, CREAM);
+  for (let gx = 0; gx < 3; gx++) for (let gz = 0; gz < 4; gz++) { const col = pick(RETRO); for (let q = 0; q < 8; q++) PB.push({ x: x - .3 + gx * .3, y: .76 + .1 + q * .2, z: z - .45 + gz * .3, sx: .27, sy: .19, sz: .28, c: col }); }
+}
+const GXL = 34, AISLE_Z = [-17, -10.5, -4, 2.5, 9], AISLE_NAME = ['COOKIES · COFFEE', 'SNACKS · CANDY', 'SOUPS · CANNED', 'BREAD · CEREAL', 'DAIRY · FROZEN'];
 AISLE_Z.forEach((z, gi) => {
   const L = GXL * 2;
-  sb(0, .9, z, L, 1.8, .1, '#8c939b'); sb(0, .08, z, L, .16, 1.25, '#363b42'); sb(0, 1.84, z, L, .06, 1.3, '#ffd23f');
-  [.16, .62, 1.08, 1.54].forEach((y, li) => {
-    sb(0, y, z, L, .04, 1.25, '#a3aab2'); sb(0, y + .02, z - .63, L, .05, .02, '#fff3b0'); sb(0, y + .02, z + .63, L, .05, .02, '#fff3b0');
-    [-1, 1].forEach(s => stockRow(true, -GXL + .3, GXL - .2, y + .02, z, s, li === 3 ? .26 : .4));
+  sb(0, .36, z, L, .72, 1.3, SALMON); sb(0, .02, z, L, .06, 1.34, '#3a2f2c'); sb(0, .74, z, L, .04, 1.36, CREAM);
+  sb(0, 1.32, z, L, 1.15, .1, '#8c939b'); sb(0, 1.9, z, L, .05, 1.32, CREAM);
+  [.78, 1.14, 1.5].forEach(y => {
+    sb(0, y, z, L, .03, 1.25, '#c9ced4'); sb(0, y + .02, z - .63, L, .05, .02, '#ffffff'); sb(0, y + .02, z + .63, L, .05, .02, '#ffffff');
+    [-1, 1].forEach(s => stockRow(true, -GXL + .3, GXL - .2, y + .02, z, s, .31));
   });
-  sb(-GXL - .4, .95, z, .8, 1.9, 1.3, gi % 2 ? '#d62839' : '#1d9a8a'); sb(GXL + .4, .95, z, .8, 1.9, 1.3, gi % 2 ? '#1d9a8a' : '#d62839');
-  addObs(-GXL - .8, GXL + .8, z - .65, z + .65);
-  for (let x = -GXL; x < GXL; x += rnd(1.2, 2.4)) SNOW.push({ x, y: 1.9, z: z + rnd(-.3, .3), sx: rnd(.8, 1.6), sy: rnd(.1, .22), sz: rnd(.5, .9) });
-  for (let x = -GXL; x < GXL; x += rnd(.5, 1.6)) ICICLE.push({ x, y: 1.84, z: z + (Math.random() < .5 ? -.66 : .66), len: rnd(.12, .45), r: rnd(.02, .05) });
+  endStack(-GXL - .5, z); endStack(GXL + .5, z); addObs(-GXL - 1, GXL + 1, z - .67, z + .67);
   [-22, 0, 22].forEach(x => {
-    sign(AISLE_NAME[gi], 4.2, 1.05, x, 4.7, z, 0, '#14507a', '#fff', 'bold 38px system-ui');
-    mkBox(.05, CEIL - 5.2, .05, 0x888888, x - 1.8, 5.2 + (CEIL - 5.2) / 2, z); mkBox(.05, CEIL - 5.2, .05, 0x888888, x + 1.8, 5.2 + (CEIL - 5.2) / 2, z);
+    sign(AISLE_NAME[gi], 2.8, .7, x, 3.35, z, 0, '#f2efe6', '#1d5fa8', 'bold 34px Georgia, serif');
+    mkBox(.03, CEIL - 3.7, .03, 0x777777, x - 1.2, 3.7 + (CEIL - 3.7) / 2, z); mkBox(.03, CEIL - 3.7, .03, 0x777777, x + 1.2, 3.7 + (CEIL - 3.7) / 2, z);
   });
-  // end-of-aisle promo pallets
-  [-1, 1].forEach(s => {
-    const px = s * 39.5, pz = z + 3.25;
-    sb(px, .08, pz, 2.2, .16, 1.6, '#9a6b3a');
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let h = 0; h < 2 + (Math.random() * 2 | 0); h++) sb(px - .5 + a * 1.0, .16 + .3 + h * .6, pz - .35 + b * .7, .95, .58, .65, pick(['#c58b4a', '#d9a05b', '#e63946', '#3a86ff', '#ffd166']));
+  [-1, 1].forEach(s => { // end-of-aisle promo pallets
+    const px = s * 39.5, pz = z + 3.25; sb(px, .08, pz, 2.2, .16, 1.6, '#9a6b3a');
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const col = pick(['#c58b4a', '#f2c230', '#d62828', '#1d6fb8']); for (let h = 0; h < 2 + (Math.random() * 2 | 0); h++) sb(px - .5 + a * 1.0, .16 + .3 + h * .6, pz - .35 + b * .7, .95, .58, .65, col); }
     addObs(px - 1.2, px + 1.2, pz - .9, pz + .9);
   });
 });
 // wall shelving
 [-1, 1].forEach(s => {
   const x = s * 46.5, zc = -8, L = 36;
-  sb(x, 1.2, zc, .1, 2.4, L, '#8c939b'); sb(x + s * -.0, .08, zc, 1.0, .16, L, '#363b42'); sb(x - s * .3, 2.45, zc, 1.0, .06, L, '#ffd23f');
-  [.16, .62, 1.08, 1.54, 2.0].forEach(y => { sb(x - s * .3, y, zc, 1.0, .04, L, '#a3aab2'); stockRow(false, zc - L / 2 + .3, zc + L / 2 - .2, y + .02, x, -s, .38); });
+  sb(x, 1.2, zc, .1, 2.4, L, '#8c939b'); sb(x - s * .3, .3, zc, 1.0, .6, L, SALMON); sb(x - s * .3, 2.45, zc, 1.0, .05, L, CREAM);
+  [.66, 1.06, 1.46, 1.86].forEach(y => { sb(x - s * .3, y, zc, 1.0, .03, L, '#c9ced4'); stockRow(false, zc - L / 2 + .3, zc + L / 2 - .2, y + .02, x, -s, .36); });
   addObs(Math.min(x - .7, x + .7), Math.max(x - .7, x + .7), zc - L / 2, zc + L / 2);
 });
 // back freezer wall + chest freezers
 for (let x = -46; x <= 46; x += 2.05) {
-  sb(x, 1.15, -HZ + .55, 2, 2.3, 1.1, '#2b5d7a'); GL.push({ x, y: 1.15, z: -HZ + 1.12, w: 1.8, h: 1.9, d: .06 });
-  sb(x, 2.5, -HZ + .55, 2, .2, 1.1, '#1c4258');
-  for (let k = 0; k < 8; k++) PB.push({ x: x - .8 + k * .23, y: 1.15 + rnd(-.75, .75), z: -HZ + .95, sx: .17, sy: rnd(.22, .42), sz: .2, c: pick(PAL) });
-  for (let k = 0; k < 2; k++) ICICLE.push({ x: x + rnd(-.9, .9), y: 2.4, z: -HZ + 1.15, len: rnd(.15, .6), r: rnd(.02, .05) });
+  sb(x, 1.15, -HZ + .55, 2, 2.3, 1.1, '#3b6a86'); GL.push({ x, y: 1.15, z: -HZ + 1.12, w: 1.8, h: 1.9, d: .06 }); sb(x, 2.5, -HZ + .55, 2, .2, 1.1, '#24485e');
+  for (let k = 0; k < 8; k++) PB.push({ x: x - .8 + k * .23, y: 1.15 + rnd(-.75, .75), z: -HZ + .95, sx: .17, sy: rnd(.22, .42), sz: .2, c: pick(RETRO) });
 }
 addObs(-HX, HX, -HZ, -HZ + 1.15);
-sign('❄  FROZEN FOODS  ❄', 22, 2.6, 0, 6, -HZ + .1, 0, '#0e3a55', '#bfe9ff', 'bold 72px system-ui');
+sign('FROZEN FOODS', 22, 1.3, 0, 3.5, -HZ + .1, 0, '#a9c9c4', '#1d5fa8', 'bold 100px Georgia, serif');
 for (let x = -38; x <= 38; x += 4.4) {
   const z = -24.2; sb(x, .45, z, 3.2, .9, 1.4, '#f1f4f6'); sb(x, .93, z, 3.3, .06, 1.5, '#9aa4ae'); GL.push({ x, y: .98, z, w: 3, h: .05, d: 1.25 });
-  for (let k = 0; k < 9; k++) PB.push({ x: x - 1.3 + k * .32, y: .86 + rnd(.04, .12), z: z + rnd(-.4, .4), sx: .24, sy: rnd(.14, .24), sz: .24, c: pick(PAL) });
+  for (let k = 0; k < 9; k++) PB.push({ x: x - 1.3 + k * .32, y: .86 + rnd(.04, .12), z: z + rnd(-.4, .4), sx: .24, sy: rnd(.14, .24), sz: .24, c: pick(RETRO) });
   addObs(x - 1.7, x + 1.7, z - .8, z + .8);
 }
 // produce
@@ -308,34 +318,33 @@ const FRUITC = [0xd62828, 0xf77f00, 0x80b918, 0xfcbf49, 0x2b9348, 0xff4d6d];
 [-44, -38, -32, -26].forEach((x, xi) => [17, 23].forEach((z, zi) => {
   sb(x, .45, z, 4.6, .9, 1.5, '#7a5230'); sb(x, .92, z, 4.8, .06, 1.7, '#a8723d'); sb(x, 1.1, z - .85, 4.8, .4, .06, '#a8723d'); sb(x, 1.1, z + .85, 4.8, .4, .06, '#a8723d');
   const col = FRUITC[(xi * 2 + zi) % FRUITC.length];
-  for (let k = 0; k < 110; k++) FRUIT.push({ x: x + rnd(-2.2, 2.2), y: 1.02 + rnd(0, .18), z: z + rnd(-.65, .65), r: xi === 3 ? .22 : .11, c: Math.random() < .2 ? pick(FRUITC) : col });
+  for (let k = 0; k < 130; k++) FRUIT.push({ x: x + rnd(-2.2, 2.2), y: 1.02 + rnd(0, .18), z: z + rnd(-.65, .65), r: xi === 3 ? .22 : .11, c: Math.random() < .2 ? pick(FRUITC) : col });
   addObs(x - 2.5, x + 2.5, z - .9, z + .9);
 }));
-sign('🍎  FRESH PRODUCE  🥦', 12, 1.8, -35, 5.8, 20, 0, '#2b8a3e', '#fff', 'bold 64px system-ui');
+sign('FRESH PRODUCE', 10, 1.2, -35, 3.7, 20, 0, '#2b8a3e', '#fff', 'bold 80px Georgia, serif');
 // bakery & deli
 {
   sb(38, .55, 19.5, 13, 1.1, 1.7, '#e8ecef'); sb(38, 1.12, 19.5, 13.2, .06, 1.8, '#9aa4ae'); GL.push({ x: 38, y: 1.5, z: 19.5, w: 12.6, h: .75, d: 1.4 });
   for (let k = 0; k < 40; k++) PB.push({ x: 32 + rnd(0, 12), y: 1.2 + rnd(.05, .15), z: 19.5 + rnd(-.5, .5), sx: rnd(.2, .4), sy: rnd(.1, .22), sz: rnd(.2, .4), c: pick([0xe8c39e, 0xc0392b, 0xf4d58d, 0x8d99ae, 0xe76f51]) });
   addObs(31.5, 44.5, 18.6, 20.4);
-  sb(38, 1.2, 26.8, 14, 2.4, .1, '#8c939b');
-  [.16, .62, 1.08, 1.54, 2.0].forEach(y => { sb(38, y, 26.8, 14, .04, 1.0, '#a3aab2'); stockRow(true, 31.2, 44.8, y + .02, 26.8, -1, .4, BREAD); });
+  sb(38, 1.2, 26.8, 14, 2.4, .1, '#8c939b'); sb(38, .3, 26.8, 14, .6, 1.1, SALMON);
+  [.66, 1.06, 1.46, 1.86].forEach(y => { sb(38, y, 26.8, 14, .03, 1.0, '#c9ced4'); stockRow(true, 31.2, 44.8, y + .02, 26.8, -1, .36, BREAD); });
   addObs(31, 45, 26.2, 27.4);
-  sign('🥖  BAKERY & DELI  🧀', 12, 1.8, 38, 5.4, 23, 0, '#b5651d', '#fff', 'bold 64px system-ui');
+  sign('BAKERY & DELI', 10, 1.2, 38, 3.6, 23, 0, '#b5651d', '#fff', 'bold 80px Georgia, serif');
 }
 // checkouts + self checkout
 [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5].forEach((x, i) => {
   const z = 25.5;
-  sb(x, .5, z, 1.0, 1.0, 4.6, '#3b4048'); sb(x - .1, 1.03, z + .3, .7, .06, 3.2, '#101215'); sb(x + .15, 1.12, z - 1.7, .4, .3, .5, '#cfd3d8'); sb(x + .75, .6, z - 1.2, .5, 1.2, .5, '#2e3a46');
+  sb(x, .5, z, 1.0, 1.0, 4.6, '#6e7f86'); sb(x - .1, 1.03, z + .3, .7, .06, 3.2, '#101215'); sb(x + .15, 1.12, z - 1.7, .4, .3, .5, '#cfd3d8'); sb(x + .75, .6, z - 1.2, .5, 1.2, .5, '#2e3a46');
   mkBox(.4, .28, .05, 0x39ff88, x + .75, 1.35, z - .95, { emissive: 0x2cff7a, emissiveIntensity: .9 });
-  sb(x, 2.6, z - 2.3, .08, 3.2, .08, '#777'); sign(String(i + 1), .9, .9, x, 4.2, z - 2.3, 0, '#c92f26', '#fff', 'bold 60px system-ui');
+  mkBox(.04, CEIL - 3.2, .04, 0x777777, x - 1.1, 3.2 + (CEIL - 3.2) / 2, z - 2.3); sign(String(i + 1), .8, .8, x - 1.1, 3.1, z - 2.3, 0, '#c92f26', '#fff', 'bold 50px Georgia, serif');
   addObs(x - .6, x + .6, z - 2.4, z + 2.4);
 });
 [-28, -24, -20, 20, 24, 28].forEach(x => { const z = 26.5; sb(x, .7, z, .9, 1.4, .8, '#2e3a46'); mkBox(.6, .4, .05, 0x39ff88, x, 1.1, z - .42, { emissive: 0x2cff7a, emissiveIntensity: .8 }); sb(x + .7, .45, z, .5, .9, .6, '#cfd3d8'); addObs(x - .5, x + 1.0, z - .45, z + .45); });
-sign('SELF CHECKOUT', 6, 1, -24, 3.6, 26.5, 0, '#14507a', '#fff', 'bold 44px system-ui'); sign('SELF CHECKOUT', 6, 1, 24, 3.6, 26.5, 0, '#14507a', '#fff', 'bold 44px system-ui');
-sign('CHECKOUTS', 9, 1.2, 0, 6.2, 22, 0, '#c92f26', '#fff', 'bold 64px system-ui');
-// shopping carts (wireframe) + corrals
-const cartEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(.65, .75, 1));
-const cartMat = new THREE.LineBasicMaterial({ color: 0x9aa4af });
+sign('SELF CHECKOUT', 5, .8, -24, 3.2, 26.5, 0, '#1d5fa8', '#fff', 'bold 40px Georgia, serif'); sign('SELF CHECKOUT', 5, .8, 24, 3.2, 26.5, 0, '#1d5fa8', '#fff', 'bold 40px Georgia, serif');
+sign('CHECKOUTS', 9, .9, 0, 3.75, 22, 0, '#c92f26', '#fff', 'bold 70px Georgia, serif');
+// shopping carts
+const cartEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(.65, .75, 1)), cartMat = new THREE.LineBasicMaterial({ color: 0x9aa4af });
 function cart(x, z, ry = 0) { const l = new THREE.LineSegments(cartEdges, cartMat); l.position.set(x, .6, z); l.rotation.y = ry; scene.add(l); sb(x, .25, z, .6, .06, .9, '#6c757d'); }
 [-1, 1].forEach(s => { for (let k = 0; k < 10; k++) cart(s * (8 + k * .75), 28.7); addObs(s > 0 ? 7.6 : -16, s > 0 ? 16 : -7.6, 28.1, 29.3); });
 [[-42, 8], [-42.8, 9.2], [42, -20], [41.2, -19], [-30, 12], [30, 12.5], [-20, 14], [20, 14.8]].forEach(([x, z]) => { cart(x, z, rnd(1)); addObs(x - .45, x + .45, z - .6, z + .6); });
@@ -348,17 +357,13 @@ function cart(x, z, ry = 0) { const l = new THREE.LineSegments(cartEdges, cartMa
     list.forEach((o, i) => { qn.set(0, 0, 0, 1); place(o); m4.compose(pv, qn, sv); im.setMatrixAt(i, m4); if (o.c !== undefined) im.setColorAt(i, cc.set(o.c)); });
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; scene.add(im); return im;
   }
-  const lc = mkCanvas(64, 64), lg = lc.getContext('2d'); lg.fillStyle = '#e6e6e6'; lg.fillRect(0, 0, 64, 64); lg.fillStyle = '#ffffff'; lg.fillRect(0, 14, 64, 34); lg.fillStyle = '#9a9a9a'; lg.fillRect(0, 22, 64, 4); lg.fillRect(8, 32, 40, 3);
-  const labelMap = new THREE.CanvasTexture(lc);
-  const prodMat = new THREE.MeshStandardMaterial({ map: labelMap, roughness: .45, metalness: .1 });
+  const lc = mkCanvas(64, 64), lg = lc.getContext('2d'); lg.fillStyle = '#f2f2f2'; lg.fillRect(0, 0, 64, 64); lg.fillStyle = '#ffffff'; lg.fillRect(0, 12, 64, 38); lg.fillStyle = '#a0a0a0'; lg.fillRect(0, 20, 64, 5); lg.fillRect(10, 34, 44, 4); lg.fillRect(18, 42, 28, 3);
+  const prodMat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(lc), roughness: .5, metalness: .05 });
   inst(box, new THREE.MeshStandardMaterial({ roughness: .55, metalness: .1 }), SB, o => { pv.set(o.x, o.y, o.z); sv.set(o.w, o.h, o.d); });
   inst(box, prodMat, PB, o => { pv.set(o.x, o.y, o.z); sv.set(o.sx, o.sy, o.sz); });
   inst(new THREE.CylinderGeometry(1, 1, 1, 10), prodMat, CYL, o => { pv.set(o.x, o.y, o.z); sv.set(o.r, o.h, o.r); });
   inst(new THREE.SphereGeometry(.5, 8, 6), new THREE.MeshStandardMaterial({ roughness: .5 }), FRUIT, o => { pv.set(o.x, o.y, o.z); sv.set(o.r * 2, o.r * 2, o.r * 2); });
-  inst(new THREE.SphereGeometry(.5, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: .85 }), SNOW, o => { pv.set(o.x, o.y, o.z); sv.set(o.sx, o.sy, o.sz); });
-  inst(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshStandardMaterial({ color: 0xdff6ff, roughness: .1, metalness: .1, transparent: true, opacity: .8, emissive: 0x6fbfe6, emissiveIntensity: .3 }), ICICLE,
-    o => { pv.set(o.x, o.y - o.len / 2, o.z); sv.set(o.r, o.len, o.r); qn.setFromEuler(new THREE.Euler(Math.PI, 0, 0)); });
-  inst(box, new THREE.MeshStandardMaterial({ color: 0x7fb4d4, emissive: 0x3d8fb8, emissiveIntensity: .25, transparent: true, opacity: .55, roughness: .05 }), GL, o => { pv.set(o.x, o.y, o.z); sv.set(o.w, o.h, o.d); });
+  inst(box, new THREE.MeshStandardMaterial({ color: 0x7fb4d4, emissive: 0x3d8fb8, emissiveIntensity: .2, transparent: true, opacity: .5, roughness: .05 }), GL, o => { pv.set(o.x, o.y, o.z); sv.set(o.w, o.h, o.d); });
 }
 
 /* =====================================================================
@@ -366,7 +371,7 @@ function cart(x, z, ry = 0) { const l = new THREE.LineSegments(cartEdges, cartMa
    ===================================================================== */
 const ice = new Float32Array(N), wet = new Float32Array(N), heat = new Float32Array(N), solid = new Uint8Array(N), tex = new Float32Array(N);
 let total = 0, TOTAL0 = 0, UNIT = 1;
-for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; tex[i] = .55 + .25 * Math.sin(c * .13 + r * .07) * Math.sin(r * .11 - c * .05) + .2 * Math.random(); ice[i] = 1; }
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; const n = .45 + .22 * Math.sin(c * .09 + r * .05) * Math.sin(r * .08 - c * .04) + .12 * Math.random(), v1 = Math.abs(Math.sin(c * .13 + Math.sin(r * .11) * 2.2)), v2 = Math.abs(Math.sin(r * .15 + Math.sin(c * .09) * 2.5)); tex[i] = Math.min(1, n + ((v1 < .06 || v2 < .06) ? .5 : 0)); ice[i] = 1; }
 for (const o of obstacles) {
   const c0 = Math.max(0, Math.floor((o.x0 - .12 + HX) / CX)), c1 = Math.min(COLS - 1, Math.floor((o.x1 + .12 + HX) / CX));
   const r0 = Math.max(0, Math.floor((o.z0 - .12 + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.floor((o.z1 + .12 + HZ) / CZ));
@@ -390,10 +395,11 @@ function updateIceTextures(dt) {
     if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
     const v = ice[i], w = wet[i], ht = heat[i];
     if (v > .03) {
-      const t = tex[i];
-      a[o] = 165 + 75 * t - 40 * v; a[o + 1] = 212 + 38 * t; a[o + 2] = 244 + 11 * t; a[o + 3] = 150 + 100 * v;
+      const t = tex[i], c = i % COLS, r = (i / COLS) | 0; let rim = 0;
+      if (c > 0 && ice[i - 1] < .03 && !solid[i - 1]) rim = 1; else if (c < COLS - 1 && ice[i + 1] < .03 && !solid[i + 1]) rim = 1; else if (r > 0 && ice[i - COLS] < .03 && !solid[i - COLS]) rim = 1; else if (r < ROWS - 1 && ice[i + COLS] < .03 && !solid[i + COLS]) rim = 1;
+      a[o] = 105 + 110 * t + rim * 90; a[o + 1] = 195 + 55 * t + rim * 40; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * (.32 + .18 * v + .26 * t + rim * .35);
       b[o] = b[o + 1] = b[o + 2] = 255 * v;
-    } else { a[o] = 40; a[o + 1] = 95; a[o + 2] = 150; a[o + 3] = w * 150; b[o] = b[o + 1] = b[o + 2] = 0; }
+    } else { a[o] = 70; a[o + 1] = 125; a[o + 2] = 170; a[o + 3] = w * 90; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
     h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
   }
@@ -401,7 +407,7 @@ function updateIceTextures(dt) {
   colorTex.needsUpdate = heightTex.needsUpdate = heatTex.needsUpdate = true;
 }
 const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D, COLS - 1, ROWS - 1), new THREE.MeshPhysicalMaterial({
-  map: colorTex, color: 0x9dbfd8, transparent: true, alphaTest: .02, roughness: .22, metalness: .0, clearcoat: .35, clearcoatRoughness: .2, envMapIntensity: .4,
+  map: colorTex, color: 0xffffff, transparent: true, alphaTest: .02, roughness: .12, metalness: .0, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: .3,
   bumpMap: heightTex, bumpScale: 5, displacementMap: heightTex, displacementScale: ICE_H,
   emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
@@ -559,7 +565,7 @@ function updatePlayer(dt) {
   }
   P.x = clamp(P.x, -HX + .6, HX - .6); P.z = clamp(P.z, -HZ + .6, HZ - .6);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
-  P.y = lerp(P.y, auto ? 3.2 : 1.7, Math.min(1, dt * 3));
+  P.y = lerp(P.y, auto ? 3.0 : 1.7, Math.min(1, dt * 3));
   if (spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
 }
 let stepD = 0;
@@ -711,7 +717,7 @@ function updateEnts(dt) {
       const k = (e.t - e.delay) / e.fall;
       if (!e.sp) e.sp = emojiSprite(e.emoji, e.melt ? 2.4 : 1.6);
       if (k < 1) {
-        const ek = k * k, x = lerp(e.tx + 16, e.tx, ek), y = lerp(26, .6, ek), z = lerp(e.tz - 12, e.tz, ek);
+        const ek = k * k, x = lerp(e.tx + 22, e.tx, ek), y = lerp(3.6, .6, ek), z = lerp(e.tz - 16, e.tz, ek);
         e.sp.position.set(x, y, z);
         for (let j = 0; j < 4; j++) e.melt ? addP.emit(x, y, z, rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.25, .45), .5, 1.2, 1, .9, .5, 1, .2, .05, .9, 0, 1) : addP.emit(x, y, z, rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.3, .5), .35, .1, .8, .95, 1, .3, .7, 1, .9, 0, 1);
       } else {
@@ -785,7 +791,7 @@ function updateGalaxy(dt, now) {
     }
   }
   const col = urgent ? new THREE.Color(0x7a1020) : new THREE.Color(0x4a2a88);
-  scene.fog.color.copy(FOG_BASE).lerp(col, clamp(tint, 0, .8)); scene.background.copy(scene.fog.color); hemi.color.setHex(0xd6ecff).lerp(col, clamp(tint, 0, .8) * .9);
+  scene.fog.color.copy(FOG_BASE).lerp(col, clamp(tint, 0, .8)); scene.background.copy(scene.fog.color); hemi.color.setHex(0xfff4e2).lerp(col, clamp(tint, 0, .8) * .9);
   if (wave) {
     wave.r += 95 * dt; const r2 = wave.r * wave.r;
     for (let i = 0; i < N; i++) if (!solid[i] && ice[i] < 1) { const dx = -HX + ((i % COLS) + .5) * CX, dz = -HZ + (((i / COLS) | 0) + .5) * CZ; if (dx * dx + dz * dz <= r2) { setIce(i, 1); wet[i] = 0; } }
@@ -878,8 +884,8 @@ $('keys').textContent = 'WASD move · Mouse look · Hold LMB / Space = FIRE (F =
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateJail(dt); updatePlayer(dt);
-  rig.forEach((l, i) => l.position.set(P.x + (i % 2 ? 9 : -9), 7, P.z + (i < 2 ? -9 : 9)));
-  mistT -= dt; if (mistT <= 0) { mistT = .1; steamP.emit(P.x + rnd(-32, 32), .5, P.z + rnd(-32, 32), rnd(-.4, .4), rnd(.02, .1), rnd(-.4, .4), 7, 3, 7, .85, .93, 1, .85, .93, 1, .11, 0, 0); }
+  rig.forEach((l, i) => l.position.set(P.x + (i % 2 ? 9 : -9), CEIL - .7, P.z + (i < 2 ? -9 : 9)));
+  mistT = 0;
   const removed = updateTorch(dt);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
   updateIceTextures(dt);
