@@ -16,7 +16,7 @@
   #heatOv{inset:0;opacity:0;background:radial-gradient(ellipse at 70% 80%,rgba(255,120,30,.55),rgba(255,80,0,0) 60%)}
   #flash{inset:0;background:#fff;opacity:0}
   #cross{left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid rgba(255,255,255,.75);border-radius:50%;transition:all .08s}
-  #cross.fire{width:30px;height:30px;margin:-15px 0 0 -15px;border-color:#ffb066;box-shadow:0 0 14px #ff8a3d}
+  #cross.fire{width:30px;height:30px;margin:-15px 0 0 -15px;border-color:#ffb066}
 
   #counter{left:50%;top:10px;transform:translateX(-50%);text-align:center;width:520px}
   #counter .lbl{font-size:20px;font-weight:900;letter-spacing:6px;color:#bfe9ff;text-shadow:0 2px 6px #000}
@@ -111,11 +111,11 @@
 <div id="msg" class="hud"></div>
 <div id="pop" class="hud"></div>
 <div id="jailTxt" class="hud"></div>
-<div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE · Shift sprint · A auto-sweep · 1-9 test gifts · Esc frees mouse</div>
+<div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · A auto-sweep · 1-9 test gifts · Esc frees mouse</div>
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
   <p>Melt the ice with your blowtorch before the viewers freeze it back!</p>
-  <p>WASD to move · mouse to look · hold LEFT CLICK to fire</p>
+  <p>WASD to move · mouse to look · hold LEFT CLICK to fire (or press F to keep firing)</p>
   <div class="go">CLICK TO PLAY</div>
 </div>
 
@@ -132,8 +132,8 @@
    CONFIG
    ===================================================================== */
 const WS_URL    = new URLSearchParams(location.search).get('ws') || 'ws://localhost:21213/';
-const MELT_RATE = 3.4;     // ice thickness melted per second at the flame centre
-const FLAME_R   = 1.05;    // melt radius (metres)
+const MELT_RATE = 6.5;     // ice thickness melted per second at the flame centre
+const FLAME_R   = 1.7;     // melt radius (metres)
 const MAX_ICE   = 1000000;
 const ROOM_W = 44, ROOM_D = 26, HX = ROOM_W / 2, HZ = ROOM_D / 2;
 const COLS = 256, ROWS = 150, N = COLS * ROWS, CX = ROOM_W / COLS, CZ = ROOM_D / ROWS;
@@ -164,7 +164,7 @@ addEventListener('resize', resize); resize();
 
 const hemi = new THREE.HemisphereLight(0xd6ecff, 0x6d7f90, .5); scene.add(hemi);
 [[-11, -6], [11, -6], [-11, 6], [11, 6], [0, 0]].forEach(([x, z]) => { const l = new THREE.PointLight(0xe8f4ff, .5, 30, 1.6); l.position.set(x, 4.2, z); scene.add(l); });
-const flameLight = new THREE.PointLight(0xff8a3d, 0, 10, 1.6); scene.add(flameLight);
+const flameLight = new THREE.PointLight(0xff8a3d, 0, 6, 1.8); scene.add(flameLight);
 const impLight = new THREE.PointLight(0xffaa55, 0, 16, 1.4); scene.add(impLight);
 const fxLight = new THREE.PointLight(0xff8a3d, 0, 9, 1.5); scene.add(fxLight);
 
@@ -304,9 +304,9 @@ function updateIceTextures(dt) {
 const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D, COLS - 1, ROWS - 1), new THREE.MeshPhysicalMaterial({
   map: colorTex, transparent: true, alphaTest: .02, roughness: .16, metalness: .0, clearcoat: .7, clearcoatRoughness: .15,
   bumpMap: heightTex, bumpScale: 5, displacementMap: heightTex, displacementScale: ICE_H,
-  emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: 1.4 }));
+  emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
-const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, opacity: .3, depthWrite: false }));
 heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
 
 /* melt / freeze `amt` ice around world point (px,pz). Returns amount that could not be applied. */
@@ -424,7 +424,7 @@ const glowCv = mkCanvas(64, 64); { const g = glowCv.getContext('2d'), gr = g.cre
 const tipGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false }));
 tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
-let fireLevel = 0, jailT = 0, jailAnim = 0, jailShake = 0, recoil = 0;
+let fireLatch = false, fireLevel = 0, jailT = 0, jailAnim = 0, jailShake = 0, recoil = 0;
 const canFire = () => jailT <= 0 && started;
 const tmpV = new THREE.Vector3(), nozzle = new THREE.Vector3(), aim = new THREE.Vector3(), fwd = new THREE.Vector3(), dirv = new THREE.Vector3();
 
@@ -462,7 +462,7 @@ let stepD = 0;
 
 /* flame, melting, heat -- returns amount of ice removed this frame (cell units) */
 function updateTorch(dt) {
-  const wantFire = canFire() && (mouseDown || keys.has('Space') || auto);
+  const wantFire = canFire() && (mouseDown || fireLatch || keys.has('Space') || auto);
   fireLevel += ((wantFire ? 1 : 0) - fireLevel) * Math.min(1, dt * 12);
   // camera
   const sh = shake * .06, cr = P.pitch + (Math.random() - .5) * sh + fireLevel * (Math.random() - .5) * .004;
@@ -478,8 +478,8 @@ function updateTorch(dt) {
   torchG.rotation.set(.06 - swayY * .0008, .11 + swayX * .0006, Math.sin(P.bob * .5) * .02 * sp);
   torchG.updateMatrix();
   nozzle.copy(TIP).applyMatrix4(torchG.matrix); camera.localToWorld(nozzle);
-  mSteel.emissiveIntensity = fireLevel * .9; tipGlow.scale.setScalar(.06 + fireLevel * .3 + (Math.random() * .03) * fireLevel);
-  tipLight.position.copy(TIP).applyMatrix4(torchG.matrix); tipLight.intensity = fireLevel * 1.8;
+  mSteel.emissiveIntensity = fireLevel * .2; tipGlow.scale.setScalar(.05 + fireLevel * .07); tipGlow.material.opacity = .5;
+  tipLight.position.copy(TIP).applyMatrix4(torchG.matrix); tipLight.intensity = fireLevel * .3;
 
   // aim point
   camera.getWorldDirection(fwd);
@@ -497,29 +497,29 @@ function updateTorch(dt) {
     for (let i = 0; i < n; i++) {
       const life = dist / speed * rnd(.8, 1.05), sp2 = .5 * fireLevel;
       addP.emit(nozzle.x, nozzle.y, nozzle.z, dirv.x * speed + rnd(-sp2, sp2), dirv.y * speed + rnd(-sp2, sp2), dirv.z * speed + rnd(-sp2, sp2),
-        life, .08, rnd(.4, .75), 1, .97, .75, 1, .28, .05, .95, 0, 0);
+        life, .08, rnd(.35, .6), 1, .75, .35, 1, .3, .08, .55, 0, 0);
     }
     if (hit) {
       // splash on the ice
       const m = Math.round(70 * dt * fireLevel);
-      for (let i = 0; i < m; i++) { const a = rnd(6.28), v = rnd(.8, 2.6); addP.emit(aim.x, aim.y + .1, aim.z, Math.cos(a) * v, rnd(.4, 1.6), Math.sin(a) * v, rnd(.25, .5), .35, .7, 1, .8, .35, 1, .25, .05, .75, 0, 2); }
+      for (let i = 0; i < m; i++) { const a = rnd(6.28), v = rnd(.8, 2.6); addP.emit(aim.x, aim.y + .1, aim.z, Math.cos(a) * v, rnd(.4, 1.6), Math.sin(a) * v, rnd(.25, .5), .3, .55, 1, .5, .15, 1, .25, .05, .3, 0, 2); }
       // melt
       const rc = FLAME_R / CX, rz = FLAME_R / CZ, c0 = (aim.x + HX) / CX, r0 = (aim.z + HZ) / CZ;
       for (let r = Math.max(0, Math.floor(r0 - rz)); r <= Math.min(ROWS - 1, Math.ceil(r0 + rz)); r++)
         for (let c = Math.max(0, Math.floor(c0 - rc)); c <= Math.min(COLS - 1, Math.ceil(c0 + rc)); c++) {
           const d = Math.hypot((c - c0) * CX, (r - r0) * CZ) / FLAME_R; if (d > 1) continue;
           const i = r * COLS + c; if (solid[i]) continue;
-          const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel); const v = ice[i]; if (v <= 0) continue;
+          const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel * .6); const v = ice[i]; if (v <= 0) continue;
           setIce(i, v - MELT_RATE * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
         }
       if (removed > .01) {
         steamAt(aim.x, .3, aim.z, Math.min(7, Math.ceil(removed * .6)), .7);
-        if (Math.random() < .5) dropsAt(aim.x, .35, aim.z, 2, 2.5);
+        dropsAt(aim.x, .35, aim.z, 4, 3);
         if (removed > .5 && Math.random() < .3) { const a = rnd(6.28); addP.emit(aim.x, .4, aim.z, Math.cos(a) * 2, rnd(2, 4), Math.sin(a) * 2, .5, .08, .03, 1, 1, 1, 1, .6, .2, 1, 9, 0); }
       }
       flameLight.position.set(aim.x, .8, aim.z);
     } else flameLight.position.copy(nozzle).addScaledVector(dirv, 1.4);
-    flameLight.intensity = fireLevel * (2.6 + Math.random() * .8);
+    flameLight.intensity = fireLevel * (.55 + Math.random() * .1);
   } else flameLight.intensity = 0;
   return removed;
 }
@@ -599,7 +599,7 @@ function updateEnts(dt) {
       const left = affect(x, z, take, e.melt); e.melt ? poolMelt += left : poolFreeze += left;
       if (e.melt) { for (let k = 0; k < 4; k++) addP.emit(x + rnd(-.3, .3), h - .4, z + rnd(-.3, .3), rnd(-1, 1), rnd(-.5, 1), rnd(-1, 1), rnd(.3, .6), .5, 1.1, 1, .9, .5, 1, .25, .05, .9, 0, 1); steamAt(x, .3, z, 2, .6); }
       else { frostAt(x, h - .3, z, 3, 1.5); }
-      if (!lightSet) { fxLight.position.set(x, h + .5, z); fxLight.color.set(e.melt ? 0xff8a3d : 0x8fd8ff); fxLight.intensity = 2.2; lightSet = true; }
+      if (!lightSet) { fxLight.position.set(x, h + .5, z); fxLight.color.set(e.melt ? 0xff8a3d : 0x8fd8ff); fxLight.intensity = .8; lightSet = true; }
       done = u >= 1;
     } else {
       if (e.t < e.delay) continue;
@@ -612,8 +612,8 @@ function updateEnts(dt) {
       } else {
         const left = affect(e.tx, e.tz, e.share, e.melt); e.melt ? poolMelt += left : poolFreeze += left;
         const dx = e.tx - P.x, dz = e.tz - P.z, dd = Math.hypot(dx, dz);
-        if (e.melt) { fireAt(e.tx, .4, e.tz, 26, 5, .7); steamAt(e.tx, .3, e.tz, 10, 1.3); dropsAt(e.tx, .4, e.tz, 16, 5); ring(e.tx, e.tz, 4.5, 0xffb066); flash(e.tx, e.tz, 0xffaa55, 4.5); addShake(.5 / (1 + dd * .15)); }
-        else { frostAt(e.tx, .4, e.tz, 40, 4.5); ring(e.tx, e.tz, 4.5, 0xbfeaff); flash(e.tx, e.tz, 0x9fdcff, 3); addShake(.1 / (1 + dd * .2)); }
+        if (e.melt) { fireAt(e.tx, .4, e.tz, 26, 5, .7); steamAt(e.tx, .3, e.tz, 10, 1.3); dropsAt(e.tx, .4, e.tz, 16, 5); ring(e.tx, e.tz, 4.5, 0xffb066); flash(e.tx, e.tz, 0xffaa55, 1.6); addShake(.5 / (1 + dd * .15)); }
+        else { frostAt(e.tx, .4, e.tz, 40, 4.5); ring(e.tx, e.tz, 4.5, 0xbfeaff); flash(e.tx, e.tz, 0x9fdcff, 1); addShake(.1 / (1 + dd * .2)); }
         sfx.thud(); done = true;
       }
     }
@@ -664,7 +664,7 @@ function cancelGalaxy() {
   galaxy = null; $('galaxyBanner').style.display = 'none'; sfx.cancel(); showMsg('🍉 GALAXY CANCELLED!', '#4be28a', 2.6);
   for (let i = 0; i < 120; i++) addP.emit(P.x + rnd(-6, 6), rnd(1, 4.5), P.z + rnd(-6, 6), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.8, 1.6), .25, .05, .5, 1, .6, .2, 1, .4, .9, 0, .5);
 }
-function resetIce() { wave = { r: 0 }; flashA = .9; poolMelt = poolFreeze = 0; ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; sfx.reset(); addShake(1); showMsg('🌌 ICE RESET TO 1,000,000!', '#d1a8ff', 2.8); }
+function resetIce() { wave = { r: 0 }; flashA = .3; poolMelt = poolFreeze = 0; ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; sfx.reset(); addShake(1); showMsg('🌌 ICE RESET TO 1,000,000!', '#d1a8ff', 2.8); }
 function updateGalaxy(dt, now) {
   const tgt = galaxy ? 1 : 0; galaxyVis = lerp(galaxyVis, tgt, Math.min(1, dt * (galaxy ? 1.5 : 4)));
   galaxyG.visible = galaxyVis > .02;
@@ -741,6 +741,7 @@ addEventListener('keydown', e => {
   keys.add(e.code); initAudio();
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyQ' && !e.repeat) setAuto(!auto);
+  if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
   if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
 });
@@ -768,7 +769,7 @@ connect();
    MAIN LOOP
    ===================================================================== */
 let last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-$('keys').textContent = 'WASD move · Mouse look · Hold LMB / Space = FIRE · Shift sprint · Q auto-sweep · 1-9 test gifts · M mute · Esc frees mouse';
+$('keys').textContent = 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · 1-9 test gifts · M mute · Esc frees mouse';
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateJail(dt); updatePlayer(dt);
@@ -791,7 +792,7 @@ function frame(now) {
   trend = lerp(trend, target - prevTarget, Math.min(1, dt * 10)); prevTarget = target;
   const cn = $('count'); cn.textContent = fmt(shown); cn.className = trend < -150 ? 'down' : trend > 150 ? 'up' : '';
   $('bar').style.transform = `scaleX(${Math.max(0, total / TOTAL0)})`;
-  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); $('heatOv').style.opacity = fireLevel * .5;
+  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); 
   if (target === 0 && !cleared) { cleared = true; showMsg('🔥 ALL ICE MELTED! 🔥', '#ffb066', 3); sfx.clear(); }
   else if (target > MAX_ICE * .02) cleared = false;
 
