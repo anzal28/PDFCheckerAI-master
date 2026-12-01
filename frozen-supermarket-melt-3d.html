@@ -827,8 +827,8 @@ function pickCell(melt, nx, nz, rad) {
 }
 let poolMelt = 0, poolFreeze = 0;
 function runPools() {
-  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = nearP(true, 12); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000); poolMelt -= ch - affect(c.x, c.z, ch, true); if (k === 0) steamAt(c.x, .3, c.z, 2); }
-  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = nearP(false, 12); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000); poolFreeze -= ch - affect(c.x, c.z, ch, false); if (k === 0) frostAt(c.x, .3, c.z, 3, 1.5); }
+  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = nearP(true, 12); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000), r = squarePatch(c.x, c.z, ch, true); poolMelt -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, true); }
+  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = nearP(false, 12); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000), r = squarePatch(c.x, c.z, ch, false); poolFreeze -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, false); }
 }
 const clampAmt = (a, melt) => Math.max(0, Math.min(a, melt ? total * UNIT : (TOTAL0 * ICE_CAP - total) * UNIT));
 
@@ -1117,6 +1117,55 @@ function emojiSprite(e, size) {
 const killSprite = s => { scene.remove(s); s.material.dispose(); };
 function focus() { return { x: clamp(P.x - Math.sin(P.yaw) * 5, -HX + 3, HX - 3), z: clamp(P.z - Math.cos(P.yaw) * 5, -HZ + 3, HZ - 3) }; }   // the spot in front of you
 function nearP(melt, rad = 11) { const f = focus(); return pickCell(melt, f.x, f.z, rad) || pickCell(melt, P.x, P.z, 22) || pickCell(melt); }
+
+/* ---------- square patches: gifts and follows add / remove ice as clean squares, instantly ---------- */
+function ringCells(c0, r0, h) {
+  const out = [], add = (c, r) => { if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return; const i = r * COLS + c; if (!solid[i]) out.push(i); };
+  if (h === 0) { add(c0, r0); return out; }
+  for (let d = -h; d <= h; d++) { add(c0 + d, r0 - h); add(c0 + d, r0 + h); }
+  for (let d = -h + 1; d <= h - 1; d++) { add(c0 - h, r0 + d); add(c0 + h, r0 + d); }
+  return out;
+}
+function squarePatch(cx, cz, amt, melt) {     // returns { left: amount that did not fit, half: half-size of the square in cells }
+  const c0 = Math.floor((cx + HX) / CX), r0 = Math.floor((cz + HZ) / CZ), HMAX = 28, need = amt / UNIT;
+  if (melt) {   // grow a square ring by ring, wiping it clean, until the amount has been removed
+    let acc = 0, h = 0;
+    for (; h <= HMAX; h++) {
+      const ring = ringCells(c0, r0, h); let s = 0; for (const i of ring) s += ice[i];
+      if (acc + s >= need) { const f = s > 0 ? (need - acc) / s : 0; for (const i of ring) { setIce(i, ice[i] * (1 - f)); wet[i] = 1; heat[i] = 1; } acc = need; break; }
+      for (const i of ring) { setIce(i, 0); wet[i] = 1; heat[i] = 1; } acc += s;
+    }
+    return { left: Math.max(0, (need - acc) * UNIT), half: Math.min(h, HMAX) };
+  }
+  // freeze: a square sized for the amount; melted spots refill first, then the whole square thickens evenly
+  const half = Math.min(HMAX, Math.max(1, Math.ceil(Math.sqrt(need / ICE_T0) / 2))), cells = [];
+  for (let r = Math.max(0, r0 - half); r <= Math.min(ROWS - 1, r0 + half); r++) for (let c = Math.max(0, c0 - half); c <= Math.min(COLS - 1, c0 + half); c++) { const i = r * COLS + c; if (!solid[i]) cells.push(i); }
+  const gain = L => { let g = 0; for (const i of cells) if (ice[i] < L) g += L - ice[i]; return g; };
+  let L, left = 0;
+  if (gain(ICE_CAP) <= need) { L = ICE_CAP; left = (need - gain(ICE_CAP)) * UNIT; }
+  else { let lo = 0, hi = ICE_CAP; for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (gain(mid) < need) lo = mid; else hi = mid; } L = hi; }
+  for (const i of cells) if (ice[i] < L) { setIce(i, L); if (L > .5 * ICE_T0) wet[i] = 0; }
+  return { left, half };
+}
+const sqPool = [];
+for (let i = 0; i < 32; i++) { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; scene.add(m); sqPool.push({ m, t: 0, on: false }); }
+function squareFx(x, z, half, melt) {
+  const side = (2 * half + 1) * CX, s = sqPool.find(q => !q.on) || sqPool[0]; s.on = true; s.t = 0; s.m.position.set(x, .38, z); s.m.scale.set(side, 1, side); s.m.material.color.set(melt ? 0xffa050 : 0xbfeaff); s.m.visible = true;
+  if (melt) { fireAt(x, .4, z, 8, 3, .5); steamAt(x, .3, z, 6, Math.min(2, side * .3)); } else frostAt(x, .4, z, 12, 3);
+}
+function squares(total, melt, parts) {       // apply a gift / follow right now, as `parts` squares around the player
+  total = clampAmt(total, melt); if (total <= 0) { feed('Nothing to ' + (melt ? 'melt' : 'freeze') + '!', melt ? 'melt' : 'freeze'); return; }
+  const centers = [];
+  for (let k = 0; k < parts; k++) {
+    let rem = total / parts;
+    for (let tries = 0; tries < 30 && rem > 1; tries++) {
+      let c = null; for (let tr = 0; tr < 14; tr++) { const cand = nearP(melt, 12); if (!cand) break; c = cand; if (!centers.some(q => Math.hypot(q.x - cand.x, q.z - cand.z) < 5)) break; }
+      if (!c) break; centers.push(c);
+      const r = squarePatch(c.x, c.z, rem, melt); rem = r.left; squareFx(c.x, c.z, r.half, melt);
+    }
+    if (rem > 1) melt ? poolMelt += rem : poolFreeze += rem;
+  }
+}
 function runner(emoji, amount, dur, melt, path, N = 2) {
   amount = clampAmt(amount, melt); if (amount <= 0) { feed('Nothing to ' + (melt ? 'melt' : 'freeze') + '!', melt ? 'melt' : 'freeze'); return; }
   const rtl = Math.random() < .5, ph = rnd(6), fly = emoji === '🕊️' || emoji === '🧊', SPAN = 12;
@@ -1180,9 +1229,7 @@ const cage = new THREE.Group(); cage.visible = false; scene.add(cage);
 }
 function onFollow(user) {
   feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#6fd3ff', user); sfx.follow();
-  const amt = clampAmt(250, false); if (amt <= 0) return;
-  const c = nearP(false, 8); if (!c) return;
-  poolFreeze += affect(c.x, c.z, amt, false); frostAt(c.x, .4, c.z, 14, 2.2); ring(c.x, c.z, 1.6, 0xbfeaff, .5);
+  squares(250, false, 1);
 }
 function jail() { jailT = 5; jailShake = .5; mouseDown = false; sfx.jail(); addShake(.6); }
 function updateJail(dt) {
@@ -1249,15 +1296,15 @@ function updateGalaxy(dt, now) {
    GIFTS
    ===================================================================== */
 const GIFTS = [
-  { key: 'papercrane',     name: 'Paper Crane',     eff: '-10K ICE',  icon: '🕊️', cls: 'melt',   col: '#ff8a3d', pop: '-10,000',  run: () => runner('🕊️', 10000, .5, true, 'cross', 2) },
-  { key: 'festexplorer',   name: 'Fest Explorer',   eff: '+10K ICE',  icon: '🧊', cls: 'freeze', col: '#6fd3ff', pop: '+10,000',  run: () => runner('🧊', 10000, .5, false, 'cross', 2) },
+  { key: 'papercrane',     name: 'Paper Crane',     eff: '-10K ICE',  icon: '🕊️', cls: 'melt',   col: '#ff8a3d', pop: '-10,000',  run: () => squares(10000, true, 1) },
+  { key: 'festexplorer',   name: 'Fest Explorer',   eff: '+10K ICE',  icon: '🧊', cls: 'freeze', col: '#6fd3ff', pop: '+10,000',  run: () => squares(10000, false, 1) },
   { key: 'handheart',      name: 'Hand Heart',      eff: '5s JAIL',   icon: '🫶', cls: 'jail',   col: '#ff7aa2', pop: 'JAILED!',  run: jail },
-  { key: 'corgi',          name: 'Corgi',           eff: '-50K ICE',  icon: '🐕', cls: 'melt',   col: '#ff8a3d', pop: '-50,000',  run: () => runner('🐕', 50000, .6, true, 'zig', 5) },
-  { key: 'festenergy',     name: 'Fest Energy',     eff: '+50K ICE',  icon: '⛄', cls: 'freeze', col: '#6fd3ff', pop: '+50,000',  run: () => runner('⛄', 50000, .6, false, 'zig', 5) },
+  { key: 'corgi',          name: 'Corgi',           eff: '-50K ICE',  icon: '🐕', cls: 'melt',   col: '#ff8a3d', pop: '-50,000',  run: () => squares(50000, true, 3) },
+  { key: 'festenergy',     name: 'Fest Energy',     eff: '+50K ICE',  icon: '⛄', cls: 'freeze', col: '#6fd3ff', pop: '+50,000',  run: () => squares(50000, false, 3) },
   { key: 'galaxy',         name: 'Galaxy',          eff: '60s → RESET', icon: '🌌', cls: 'galaxy', col: '#b48cff', pop: '60s TO RESET!', run: startGalaxy },
   { key: 'watermelonlove', name: 'Watermelon Love', eff: 'CANCEL 🌌', icon: '🍉', cls: 'save',   col: '#4be28a', pop: 'SAVED!',   run: cancelGalaxy },
-  { key: 'meteorshower',   name: 'Meteor Shower',   eff: '-500K ICE', icon: '☄️', cls: 'melt',   col: '#ff8a3d', pop: '-500,000', run: () => rain('☄️', 500000, .5, 16, true) },
-  { key: 'festshowtime',   name: 'Fest Showtime',   eff: '+500K ICE', icon: '❄️', cls: 'freeze', col: '#6fd3ff', pop: '+500,000', run: () => rain('❄️', 500000, .5, 16, false) },
+  { key: 'meteorshower',   name: 'Meteor Shower',   eff: '-500K ICE', icon: '☄️', cls: 'melt',   col: '#ff8a3d', pop: '-500,000', run: () => squares(500000, true, 8) },
+  { key: 'festshowtime',   name: 'Fest Showtime',   eff: '+500K ICE', icon: '❄️', cls: 'freeze', col: '#6fd3ff', pop: '+500,000', run: () => squares(500000, false, 8) },
 ];
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 function feed(text, cls) {
@@ -1370,6 +1417,7 @@ function frame(now) {
   // sparkle glints on fresh ice
   sparkT += dt; if (sparkT > .05) { sparkT = 0; const c = pickCell(true); if (c) addP.emit(c.x, .3, c.z, 0, .1, 0, rnd(.5, .9), .16, .02, 1, 1, 1, .7, .9, 1, 1, 0, 0); }
   addP.update(dt); steamP.update(dt); dropP.update(dt);
+  sqPool.forEach(q => { if (!q.on) return; q.t += dt; const k = q.t / .55; if (k >= 1) { q.on = false; q.m.visible = false; return; } q.m.material.opacity = .65 * (1 - k); });
   rings.forEach(r => { if (!r.on) return; r.t += dt; const k = r.t / r.dur; if (k >= 1) { r.on = false; r.m.visible = false; return; } r.m.scale.setScalar(Math.max(.01, r.R * (1 - Math.pow(1 - k, 2)))); r.m.material.opacity = (1 - k) * .9; });
   impI = Math.max(0, impI - dt * 14); impLight.intensity = impI; shake *= Math.exp(-dt * 5);
 
