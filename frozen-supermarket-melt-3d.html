@@ -111,7 +111,8 @@
   #galaxyBanner.urgent #gbBig{color:#ff7a7a}
   #gbSm{font-size:20px;color:#fff;-webkit-text-stroke:.03em currentColor}
   #msg{font-size:92px;top:46%;line-height:1}
-  #pop{font-size:82px;top:58%;line-height:1}
+  #pop{font-size:82px;top:56%;line-height:1;text-align:center}
+  #pop .who{font-size:.36em;color:#fff;margin-top:6px;-webkit-text-stroke:.05em currentColor}
   #jailTxt{font-size:60px;top:68%;line-height:1}
   #titleCard{left:50%;top:30%;transform:translate(-50%,-50%);text-align:center;opacity:0;white-space:nowrap}
   #titleCard.go{animation:tc 3.4s ease-out}
@@ -253,21 +254,15 @@ function buildSupermarket() {
   const c = mkCanvas(512, 512), g = c.getContext('2d'), bands = ['#eadfc6', '#dcb27a', '#f0e8d4', '#c98d57', '#eadfc6', '#d9a566', '#f3ecda', '#b47a4c'];
   bands.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, i * 64, 512, 64); });
   for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${rnd(.03, .09)})`; g.fillRect(rnd(512), rnd(512), rnd(1, 3), rnd(1, 3)); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ROOM_W / 9.6, ROOM_D / 9.6); t.anisotropy = 8;
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: t, roughness: .25, envMapIntensity: .3 }));
-  f.rotation.x = -Math.PI / 2; LG.add(f);
+  floorPlane(c, ROOM_W / 9.6, ROOM_D / 9.6, .25, .3, { fx: 20, noise: .3, fine: .18 });
 }
 // walls, ceiling, storefront
 {
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xece6d6, roughness: .9 });
-  const mk = (w, h, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat); m.position.set(x, y, z); m.rotation.y = ry; LG.add(m); };
+  const wp = GEN().plaster;
+  const mk = (w, h, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), texMat(wp, w / 4, h / 4, 0xece6d6, .9, 1)); m.position.set(x, y, z); m.rotation.y = ry; LG.add(m); };
   mk(ROOM_W, CEIL, 0, CEIL / 2, -HZ, 0); mk(ROOM_W, CEIL, 0, CEIL / 2, HZ, Math.PI); mk(ROOM_D, CEIL, -HX, CEIL / 2, 0, Math.PI / 2); mk(ROOM_D, CEIL, HX, CEIL / 2, 0, -Math.PI / 2);
-  // ceiling tiles
-  const tc = mkCanvas(256, 256), tg = tc.getContext('2d'); tg.fillStyle = '#e9e3d3'; tg.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2500; i++) { tg.fillStyle = `rgba(90,80,60,${rnd(.03, .08)})`; tg.fillRect(rnd(256), rnd(256), rnd(1, 3), rnd(1, 3)); }
-  tg.strokeStyle = 'rgba(70,60,45,.45)'; tg.lineWidth = 3; tg.strokeRect(0, 0, 256, 256); tg.beginPath(); tg.moveTo(128, 0); tg.lineTo(128, 256); tg.moveTo(0, 128); tg.lineTo(256, 128); tg.stroke();
-  const ct = new THREE.CanvasTexture(tc); ct.wrapS = ct.wrapT = THREE.RepeatWrapping; ct.repeat.set(ROOM_W / 2.4, ROOM_D / 2.4);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }));
+  // acoustic ceiling tiles (perforated, with T-bar joints)
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), texMat(GEN().ceilTile, ROOM_W / 2.4, ROOM_D / 2.4, 0xf0ead8, 1, 1.6));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = CEIL; LG.add(ceil);
   // wall colour bands
   [-1, 1].forEach(s => { sb(s * (HX - .06), 3.25, 0, .1, 1.7, ROOM_D, '#a9c9c4'); sb(s * (HX - .05), 2.35, 0, .12, .12, ROOM_D, '#c0504d'); sb(s * (HX - .06), .2, 0, .1, .4, ROOM_D, '#6e7f86'); });
@@ -393,6 +388,75 @@ const cart = cartAt;
 
 }
 
+/* ---------- procedural texture toolkit: real-looking materials from tileable noise ---------- */
+function hashI(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function vn(x, y, px, py) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), m = (a, p) => ((a % p) + p) % p;
+  const a = hashI(m(xi, px), m(yi, py)), b = hashI(m(xi + 1, px), m(yi, py)), c = hashI(m(xi, px), m(yi + 1, py)), d = hashI(m(xi + 1, px), m(yi + 1, py));
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbmT(u, v, fx, fy, oct = 4) { let s = 0, a = .5, f = 1, tot = 0; for (let i = 0; i < oct; i++) { s += a * vn(u * fx * f, v * fy * f, fx * f, fy * f); tot += a; f *= 2; a *= .5; } return s / tot; }
+function mkPair(c, b) {
+  const t = new THREE.CanvasTexture(c), tb = new THREE.CanvasTexture(b);
+  [t, tb].forEach(x => { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; x.userData = { keep: true }; });
+  return { map: t, bump: tb };
+}
+function procTex(w, h, fn) {  // fn(u,v,x,y) -> [r,g,b,height]
+  const c = mkCanvas(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data, b = mkCanvas(w, h), bg = b.getContext('2d'), bi = bg.createImageData(w, h), bd = bi.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const r = fn(x / w, y / h, x, y), o = (y * w + x) * 4; d[o] = r[0]; d[o + 1] = r[1]; d[o + 2] = r[2]; d[o + 3] = 255; bd[o] = bd[o + 1] = bd[o + 2] = r[3] * 255; bd[o + 3] = 255; }
+  g.putImageData(im, 0, 0); bg.putImageData(bi, 0, 0); return mkPair(c, b);
+}
+function texturize(src, o = {}) {  // add fine surface detail (noise, grain, wear) to a painted canvas and derive a bump map from it
+  const w = src.width, h = src.height, g = src.getContext('2d'), im = g.getImageData(0, 0, w, h), d = im.data, b = mkCanvas(w, h), bg = b.getContext('2d'), bi = bg.createImageData(w, h), bd = bi.data;
+  const fx = o.fx || 12, fy = Math.max(1, Math.round(fx * h / w)), gx = o.grain === 'x', gy = o.grain === 'y';
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w, v = y / h, i = (y * w + x) * 4, n = fbmT(u, v, fx, fy, 4);
+    const s = gx ? vn(u * 3, v * 140, 3, 140) : gy ? vn(u * 140, v * 3, 140, 3) : hashI(x * 3 + 7, y * 5 + 11);
+    const k = 1 + (n - .5) * (o.noise ?? .22) + (s - .5) * (o.fine ?? .12);
+    d[i] *= k; d[i + 1] *= k; d[i + 2] *= k;
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 765, hv = (o.bumpLum ? lum * .6 : .4) + (n - .5) * .5 + (s - .5) * .4 + .3;
+    bd[i] = bd[i + 1] = bd[i + 2] = Math.max(0, Math.min(255, hv * 255)); bd[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); bg.putImageData(bi, 0, 0); return mkPair(src, b);
+}
+function texMat(pair, rx, ry, color, rough, bs = 1, extra = {}) {
+  const m = pair.map.clone(), b = pair.bump.clone();
+  [m, b].forEach(t => { t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.userData = {}; });
+  return new THREE.MeshStandardMaterial(Object.assign({ map: m, bumpMap: b, bumpScale: bs, color, roughness: rough }, extra));
+}
+let _GEN = null;
+function GEN() {   // neutral (white-based) material textures, tinted by colour when used
+  if (_GEN) return _GEN;
+  const G = {};
+  G.wood = procTex(256, 256, (u, v) => { const gr = vn(u * 3, v * 70, 3, 70) * .6 + fbmT(u, v, 4, 24, 3) * .4, ring = fbmT(u, v, 2, 2, 3), k = .62 + gr * .5 + (ring - .5) * .25; return [255 * k, 250 * k, 245 * k, gr]; });
+  G.metal = procTex(256, 256, (u, v) => { const s = vn(u * 2, v * 180, 2, 180) * .5 + fbmT(u, v, 6, 6, 3) * .5, k = .78 + s * .3; return [255 * k, 255 * k, 255 * k, s]; });
+  G.paint = procTex(256, 256, (u, v) => { const n = fbmT(u, v, 8, 8, 4), k = .88 + n * .16; return [255 * k, 255 * k, 255 * k, n]; });
+  G.plaster = procTex(256, 256, (u, v, x, y) => { const n = fbmT(u, v, 6, 6, 5), f = hashI(x, y), k = .86 + n * .2 + (f - .5) * .05; return [255 * k, 255 * k, 255 * k, n * .8 + f * .2]; });
+  G.concrete = procTex(256, 256, (u, v, x, y) => { const n = fbmT(u, v, 5, 5, 5), pit = hashI(x * 5, y * 3) > .985 ? .75 : 1, k = (.8 + n * .3) * pit; return [255 * k, 255 * k, 255 * k, n * .7 + (pit < 1 ? 0 : .3)]; });
+  G.block = procTex(256, 256, (u, v, x, y) => { const row = Math.floor(v * 8), off = (row % 2) * .5, cu = (u * 4 + off) % 1, mortar = cu < .045 || (v * 8) % 1 < .07, id = hashI(row, Math.floor(u * 4 + off) % 4), n = fbmT(u, v, 6, 6, 4), k = mortar ? .55 : (.8 + id * .2 + (n - .5) * .15); return [255 * k, 255 * k, 255 * k, mortar ? .1 : .6 + n * .3]; });
+  G.ceilTile = procTex(256, 256, (u, v, x, y) => { const joint = x < 3 || y < 3, hole = !joint && hashI(x * 7, y * 13) < .07, n = fbmT(u, v, 8, 8, 4), k = joint ? .55 : hole ? .62 : (.9 + n * .12); return [255 * k, 252 * k, 242 * k, joint ? .1 : hole ? .15 : .6 + n * .2]; });
+  return _GEN = G;
+}
+const ICE_DETAIL = (() => {
+  const c = mkCanvas(256, 256), g = c.getContext('2d'), im = g.createImageData(256, 256), d = im.data;
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const u = x / 256, v = y / 256, o = (y * 256 + x) * 4, cloud = fbmT(u, v, 6, 6, 5), warp = fbmT(u, v, 4, 4, 3) * 3;
+    const l1 = Math.pow(1 - Math.abs(Math.sin((u * 14 + warp) * Math.PI)), 14), l2 = Math.pow(1 - Math.abs(Math.sin((v * 11 - warp * .8 + u * 3) * Math.PI)), 14);
+    d[o] = cloud * 255; d[o + 1] = Math.min(1, fbmT(u, v, 12, 12, 4) * .55 + (l1 + l2) * .7) * 255; d[o + 2] = 128; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; tx.userData = { keep: true }; return tx;
+})();
+function triplanar(mat, scale) {   // world-space texture mapping so long boxes never stretch the texture
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.triScale = { value: scale };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float triScale;')
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\n vec3 wn = abs(normalize((vec4(vNormal, 0.0) * viewMatrix).xyz));\n vec2 tuv = (wn.x > wn.y && wn.x > wn.z) ? vWP.zy : ((wn.y > wn.z) ? vWP.xz : vWP.xy);\n diffuseColor *= texture2D(map, tuv * triScale);\n#endif');
+  };
+  mat.customProgramCacheKey = () => 'tri'; return mat;
+}
+
 /* ---------- shared assets: printed packaging, cans, book spines, real shopping carts ---------- */
 const BRANDS = [['CRUNCH', '#d62828', '#fcbf49'], ["OAT-O'S", '#1d6fb8', '#ffffff'], ['MINTY', '#2a9d8f', '#f4a261'], ['CHOCO', '#6b3a12', '#ffd166'], ['BERRY', '#6a4c93', '#ffffff'], ['GOLDEN', '#f2c230', '#c0392b']];
 const BOX_TEX = BRANDS.map(([name, c1, c2]) => {
@@ -430,16 +494,17 @@ function hoopNet(x, y, z) { const p = [], N = 14; for (let k = 0; k < N; k++) { 
 
 /* ---------- shared level helpers ---------- */
 function sign2(text, w, h, x, y, z, bg, fg, font) { sign(text, w, h, x, y, z + .03, 0, bg, fg, font); sign(text, w, h, x, y, z - .03, Math.PI, bg, fg, font); }
-function shell(wallColor, ceilMat, skip) {
-  const wm = new THREE.MeshStandardMaterial({ color: wallColor, roughness: .9 });
-  const mk = (w, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, CEIL), wm); m.position.set(x, CEIL / 2, z); m.rotation.y = ry; LG.add(m); };
+function shell(wallColor, ceilMat, skip, style = 'plaster') {
+  const pair = GEN()[style], tile = style === 'block' ? 1.6 : 4;
+  const mk = (w, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, CEIL), texMat(pair, w / tile, CEIL / tile, wallColor, .9, 1)); m.position.set(x, CEIL / 2, z); m.rotation.y = ry; LG.add(m); };
   if (skip !== 'back') mk(ROOM_W, 0, -HZ, 0);
   mk(ROOM_W, 0, HZ, Math.PI); mk(ROOM_D, -HX, 0, Math.PI / 2); mk(ROOM_D, HX, 0, -Math.PI / 2);
   const c = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), ceilMat); c.rotation.x = Math.PI / 2; c.position.y = CEIL; LG.add(c);
 }
-function floorPlane(c, rx, rz, rough, env) {
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, rz); t.anisotropy = 8;
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: t, roughness: rough, envMapIntensity: env }));
+function floorPlane(c, rx, rz, rough, env, o = {}) {
+  const pair = texturize(c, o); pair.map.userData = {}; pair.bump.userData = {};
+  [pair.map, pair.bump].forEach(t => t.repeat.set(rx, rz));
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshStandardMaterial({ map: pair.map, bumpMap: pair.bump, bumpScale: o.bs ?? 1.6, roughness: rough, envMapIntensity: env }));
   f.rotation.x = -Math.PI / 2; LG.add(f);
 }
 function roundCol(x, z, r, h, col, base) {
@@ -478,7 +543,8 @@ function buildMall() {
   { const c = mkCanvas(512, 512), g = c.getContext('2d'); g.fillStyle = '#d8cdb8'; g.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#e3d9c6' : '#f2ecdf'; g.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); }
     for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(0,0,0,${rnd(.02, .06)})`; g.fillRect(rnd(512), rnd(512), rnd(1, 3), rnd(1, 3)); }
-    floorPlane(c, ROOM_W / 6, ROOM_D / 6, .16, .55); }
+    g.lineWidth = 1.5; for (let q = 0; q < 70; q++) { g.strokeStyle = `rgba(${pick([120, 110, 100])},${pick([110, 100, 95])},95,${rnd(.12, .3)})`; g.beginPath(); let vx = rnd(512), vy = rnd(512); g.moveTo(vx, vy); for (let k = 0; k < 10; k++) { vx += rnd(-30, 30); vy += rnd(-30, 30); g.lineTo(vx, vy); } g.stroke(); }
+    floorPlane(c, ROOM_W / 6, ROOM_D / 6, .16, .55, { fx: 12, noise: .2, fine: .08, bumpLum: true }); }
   shell(0xf3ede2, new THREE.MeshBasicMaterial({ color: 0xdcecff }));
   for (let z = -28; z <= 28; z += 7) sb(0, CEIL - .3, z, ROOM_W, .4, .4, '#dfe3e8');
   for (let x = -44; x <= 44; x += 6) sb(x, CEIL - .3, 0, .3, .3, ROOM_D, '#dfe3e8');
@@ -518,8 +584,8 @@ function buildMall() {
 function buildAirport() {
   { const c = mkCanvas(512, 512), g = c.getContext('2d'); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#b3b8c0' : '#bcc1c8'; g.fillRect(x * 128 + 2, y * 128 + 2, 124, 124); }
     for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${rnd(.03, .08)})`; g.fillRect(rnd(512), rnd(512), rnd(1, 3), rnd(1, 3)); }
-    floorPlane(c, ROOM_W / 9.6, ROOM_D / 9.6, .14, .6); }
-  shell(0xe9edf1, new THREE.MeshStandardMaterial({ color: 0xe1e5ea, roughness: 1 }), 'back');
+    floorPlane(c, ROOM_W / 9.6, ROOM_D / 9.6, .14, .6, { fx: 24, noise: .18, fine: .2, bumpLum: true }); }
+  shell(0xe9edf1, texMat(GEN().paint, 8, 5, 0xe1e5ea, 1, .8), 'back', 'concrete');
   { const c = mkCanvas(1024, 256), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#5ea7f2'); gr.addColorStop(.62, '#cfe6fb'); gr.addColorStop(.63, '#8d9299'); gr.addColorStop(1, '#6b7077');
     g.fillStyle = gr; g.fillRect(0, 0, 1024, 256); g.fillStyle = '#fff'; g.globalAlpha = .8; for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(rnd(1024), rnd(20, 110), rnd(40, 90), rnd(8, 16), 0, 0, 6.3); g.fill(); } g.globalAlpha = 1;
     g.strokeStyle = '#f2f2f2'; g.lineWidth = 4; g.setLineDash([30, 24]); g.beginPath(); g.moveTo(0, 222); g.lineTo(1024, 222); g.stroke(); g.setLineDash([]);
@@ -547,8 +613,8 @@ function buildAirport() {
 function buildLibrary() {
   { const c = mkCanvas(512, 512), g = c.getContext('2d'); for (let y = 0; y < 16; y++) for (let x = -1; x < 4; x++) { g.fillStyle = pick(['#8a5a34', '#7d4f2d', '#94643c', '#86552f', '#9a6b40']); g.fillRect(x * 128 + (y % 2) * 64 + 1, y * 32 + 1, 126, 30); }
     g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; for (let y = 0; y <= 16; y++) { g.beginPath(); g.moveTo(0, y * 32); g.lineTo(512, y * 32); g.stroke(); }
-    floorPlane(c, ROOM_W / 9.6, ROOM_D / 9.6, .32, .4); }
-  shell(0xd9c9a8, new THREE.MeshStandardMaterial({ color: 0x4b3425, roughness: .85 }));
+    floorPlane(c, ROOM_W / 9.6, ROOM_D / 9.6, .32, .4, { grain: 'x', fx: 6, noise: .25, fine: .32, bumpLum: true }); }
+  shell(0xd9c9a8, texMat(GEN().wood, 10, 6, 0x6a4a35, .85, 1));
   [-1, 1].forEach(s => { sb(s * (HX - .06), 1.5, 0, .1, 3, ROOM_D, '#5a3d2b'); sb(s * (HX - .08), 3.05, 0, .14, .12, ROOM_D, '#3a2518'); });
   sb(0, 1.5, HZ - .06, ROOM_W, 3, .1, '#5a3d2b');
   [-1, 1].forEach(s => { for (let z = -26; z <= 26; z += 8) {
@@ -574,8 +640,8 @@ function buildGym() {
     [-1, 1].forEach(s => { const kx = cx + s * w / 2, kw = 9.8 * S, kh = 11.6 * S, x0 = s < 0 ? kx : kx - kw; g.fillStyle = '#b23a3a'; g.fillRect(x0, cy - kh / 2, kw, kh); g.strokeRect(x0, cy - kh / 2, kw, kh);
       g.beginPath(); g.arc(kx - s * kw, cy, 5.8 * S, s < 0 ? -Math.PI / 2 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI * 1.5); g.stroke();
       g.beginPath(); g.arc(kx - s * 1.6 * S, cy, 13.5 * S, s < 0 ? -1.2 : Math.PI - 1.2, s < 0 ? 1.2 : Math.PI + 1.2); g.stroke(); });
-    floorPlane(c, 1, 1, .22, .5); }
-  shell(0xf0e6c8, new THREE.MeshStandardMaterial({ color: 0xd9d6cc, roughness: 1 }));
+    floorPlane(c, 1, 1, .22, .5, { grain: 'y', fx: 10, noise: .12, fine: .22 }); }
+  shell(0xf0e6c8, texMat(GEN().metal, 8, 5, 0xd9d6cc, .8, .6), undefined, 'block');
   [-1, 1].forEach(s => { sb(s * (HX - .06), 1.2, 0, .1, 2.4, ROOM_D, '#1d4e89'); sb(0, 1.2, s * (HZ - .06), ROOM_W, 2.4, .1, '#1d4e89'); });
   [-1, 1].forEach(s => { for (let x = -42; x <= 42; x += 6) { GLOW.push({ x, y: 8.6, z: s * (HZ - .02), w: 4, h: 2.2, d: .04, c: 0xf4fbff }); GL.push({ x, y: 8.6, z: s * (HZ - .1), w: 4, h: 2.2, d: .08 }); } });
   [-1, 1].forEach(s => { for (let k = 0; k < 6; k++) { const h = .6 * (k + 1), z = s * (HZ - 5.5 + k); sb(0, h / 2, z, 70, h, 1, '#8c6a4a'); sb(0, h + .02, z, 70, .06, .9, '#2a63ae'); } addObs(-35, 35, Math.min(s * (HZ - 6), s * HZ), Math.max(s * (HZ - 6), s * HZ)); });
@@ -604,7 +670,12 @@ function finishLevel() {
   }
   const white = new THREE.Color(0xffffff);
   const tint = o => { cc.set(o.c); cc.lerp(white, .55); return cc; };
-  inst(box, new THREE.MeshStandardMaterial({ roughness: .55, metalness: .1 }), SB, o => { pv.set(o.x, o.y, o.z); sv.set(o.w, o.h, o.d); });
+  { const G = GEN(), hsl = {}, cls = { wood: [], metal: [], paint: [] };
+    SB.forEach(o => { cc.set(o.c); cc.getHSL(hsl); (hsl.s > .25 && hsl.h > .04 && hsl.h < .12 && hsl.l < .6 ? cls.wood : hsl.s < .14 ? cls.metal : cls.paint).push(o); });
+    const place = o => { pv.set(o.x, o.y, o.z); sv.set(o.w, o.h, o.d); };
+    inst(box, triplanar(new THREE.MeshStandardMaterial({ map: G.wood.map, roughness: .62, metalness: .02 }), .5), cls.wood, place);
+    inst(box, triplanar(new THREE.MeshStandardMaterial({ map: G.metal.map, roughness: .32, metalness: .65, envMapIntensity: 1.1 }), 1), cls.metal, place);
+    inst(box, triplanar(new THREE.MeshStandardMaterial({ map: G.paint.map, roughness: .6, metalness: .05 }), .9), cls.paint, place); }
   PB.forEach(o => { if (o.t === undefined) o.t = (Math.random() * 6) | 0; });
   BOX_TEX.forEach((tx, k) => { const im = inst(box, new THREE.MeshStandardMaterial({ map: tx, roughness: .45, metalness: .05, envMapIntensity: .6 }), PB.filter(o => !o.bk && o.t === k), o => { pv.set(o.x, o.y, o.z); sv.set(o.sx, o.sy, o.sz); }); if (im) { const ls = PB.filter(o => !o.bk && o.t === k); ls.forEach((o, i) => im.setColorAt(i, tint(o))); im.instanceColor.needsUpdate = true; } });
   inst(box, new THREE.MeshStandardMaterial({ map: SPINE_TEX, roughness: .6, metalness: .05 }), PB.filter(o => o.bk), o => { pv.set(o.x, o.y, o.z); sv.set(o.sx, o.sy, o.sz); });
@@ -700,6 +771,12 @@ const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D, COLS - 1,
   map: colorTex, color: 0xffffff, transparent: true, alphaTest: .02, roughness: .12, metalness: .0, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: .3,
   bumpMap: heightTex, bumpScale: 5, displacementMap: heightTex, displacementScale: ICE_H,
   emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
+iceMesh.material.onBeforeCompile = sh => {
+  sh.uniforms.detailTex = { value: ICE_DETAIL };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;').replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.8, 1.12, d1); diffuseColor.a *= mix(.72, 1.2, d2);');
+};
+iceMesh.material.customProgramCacheKey = () => 'iceDetail';
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
 const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, opacity: .3, depthWrite: false }));
 heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
@@ -886,7 +963,11 @@ function floatText(txt, x, y, color) {
   const d = document.createElement('div'); d.className = 'flt'; d.textContent = txt; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.textShadow = outlineShadow(4, '#000', 3);
   document.body.appendChild(d); setTimeout(() => d.remove(), 950);
 }
-function showPop(text, color) { const pop = $('pop'); pop.textContent = text; pop.style.color = color; pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go'); }
+function showPop(text, color, who) {
+  const pop = $('pop'); pop.textContent = ''; const a = document.createElement('div'); a.textContent = text; pop.appendChild(a);
+  if (who) { const w = document.createElement('div'); w.className = 'who'; w.textContent = String(who).toUpperCase().slice(0, 18); w.style.textShadow = outlineShadow(5, '#000', 3); pop.appendChild(w); }
+  pop.style.color = color; pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go');
+}
 /* flame, melting, heat -- returns amount of ice removed this frame (cell units) */
 function updateTorch(dt) {
   const wantFire = canFire() && (mouseDown || fireLatch || keys.has('Space') || auto);
@@ -1074,7 +1155,7 @@ const cage = new THREE.Group(); cage.visible = false; scene.add(cage);
   const cl = new THREE.PointLight(0xffd6e0, 1.2, 8); cl.position.set(0, 3, 0); cage.add(cl);
 }
 function onFollow(user) {
-  feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#6fd3ff'); sfx.follow();
+  feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#6fd3ff', user); sfx.follow();
   const amt = clampAmt(250, false); if (amt <= 0) return;
   const c = pickCell(false, P.x, P.z, 14) || pickCell(false); if (!c) return;
   poolFreeze += affect(c.x, c.z, amt, false); frostAt(c.x, .4, c.z, 14, 2.2); ring(c.x, c.z, 1.6, 0xbfeaff, .5);
@@ -1161,7 +1242,7 @@ function onGift(giftName, user) {
   const g = GIFTS.find(x => x.key === norm(giftName));
   if (!g) { console.log('[gift] unmapped:', giftName); return; }
   feed(`${g.icon} ${user ? user + ' sent ' : ''}${g.name}  ${g.eff}`, g.cls);
-  showPop(g.pop, g.col);
+  showPop(g.pop, g.col, user);
   g.run();
 }
 $('legendRows').innerHTML = GIFTS.map(g => `<div class="lg ${g.cls}"><span class="ic">${g.icon}</span><span class="nm">${g.name}</span><span class="ef">${g.eff}</span></div>`).join('') + '<div class="lg freeze"><span class="ic">❤️</span><span class="nm">Follow</span><span class="ef">+250 ICE</span></div>';
