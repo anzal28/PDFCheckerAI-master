@@ -704,7 +704,7 @@ const LEVELS = [
   { name: 'SHOPPING MALL', mult: 2, col: '#ff7ad9', ceil: 13, build: buildMall, fog: 0xdbe7f1, fogN: 40, fogF: 140, hemi: [0xffffff, .55], rig: [0xfff6e8, .3], auto: 3.6, start: [0, 22, 0] },
   { name: 'AIRPORT TERMINAL', mult: 3, col: '#b78bff', ceil: 14, build: buildAirport, fog: 0xcdd9e5, fogN: 50, fogF: 160, hemi: [0xf4f8ff, .55], rig: [0xffffff, .25], auto: 3.6, start: [0, 12, 0] },
   { name: 'GRAND LIBRARY', mult: 5, col: '#ff9a4d', ceil: 9, build: buildLibrary, fog: 0xc7b394, fogN: 25, fogF: 95, hemi: [0xffe2b8, .55], rig: [0xffd9a0, .6], auto: 4.2, start: [0, 20, 0] },
-  { name: 'SCHOOL GYM', mult: 10, col: '#ffffff', ceil: 11, build: buildGym, fog: 0xe3d9c1, fogN: 45, fogF: 140, hemi: [0xfff6e0, .7], rig: [0xfff3da, .4], auto: 3.6, start: [0, 16, 0] },
+  { name: 'SCHOOL GYM', mult: 10, melt: 2, col: '#ffffff', ceil: 11, build: buildGym, fog: 0xe3d9c1, fogN: 45, fogF: 140, hemi: [0xfff6e0, .7], rig: [0xfff3da, .4], auto: 3.6, start: [0, 16, 0] },
 ];
 const LV = { n: 0 };
 function loadLevel(n) {
@@ -715,7 +715,7 @@ function loadLevel(n) {
   LG = new THREE.Group(); scene.add(LG);
   obstacles.length = 0; [SB, PB, CYL, FRUIT, GL, GLOW, FROND].forEach(a => { a.length = 0; });
   const L = LEVELS[n]; LV.n = n; CEIL = L.ceil; AUTO_H = L.auto;
-  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 3; L.build(); finishLevel(); initIce();
+  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 3; MELT_MUL = L.melt || 1; L.build(); finishLevel(); initIce();
   FOG_BASE.set(L.fog); scene.fog.near = L.fogN; scene.fog.far = L.fogF; scene.fog.color.copy(FOG_BASE); scene.background.copy(FOG_BASE);
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
@@ -730,7 +730,7 @@ function loadLevel(n) {
    ICE GRID  (ice thickness per cell, drawn as displaced glossy mesh)
    ===================================================================== */
 const ice = new Float32Array(N), wet = new Float32Array(N), heat = new Float32Array(N), solid = new Uint8Array(N), tex = new Float32Array(N);
-let total = 0, TOTAL0 = 0, UNIT = 1, ICE_T0 = 1, ICE_CAP = 3;   // ICE_T0 = starting thickness (1..10), ICE_CAP = max thickness (3x start)
+let total = 0, TOTAL0 = 0, UNIT = 1, ICE_T0 = 1, ICE_CAP = 3, MELT_MUL = 1;   // ICE_T0 = starting thickness (1..10), ICE_CAP = max thickness (3x start)
 function initIce() {
   wet.fill(0); heat.fill(0); solid.fill(0); total = 0;
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; const n = .45 + .22 * Math.sin(c * .09 + r * .05) * Math.sin(r * .08 - c * .04) + .12 * Math.random(), v1 = Math.abs(Math.sin(c * .13 + Math.sin(r * .11) * 2.2)), v2 = Math.abs(Math.sin(r * .15 + Math.sin(c * .09) * 2.5)); tex[i] = Math.min(1, n + ((v1 < .06 || v2 < .06) ? .5 : 0)); ice[i] = 1; }
@@ -1035,7 +1035,7 @@ function updateTorch(dt) {
           const d = Math.hypot((c - c0) * CX, (r - r0) * CZ) / FLAME_R; if (d > 1) continue;
           const i = r * COLS + c; if (solid[i]) continue;
           const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel * .6); const v = ice[i]; if (v <= 0) continue;
-          setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .93) * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
+          setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
         }
       if (removed > .01) {
         for (let k = 0, n = Math.min(6, Math.ceil(removed * .5)); k < n; k++) steamP.emit(aim.x + rnd(-.3, .3), .35, aim.z + rnd(-.3, .3), rnd(-.15, .15), rnd(1.1, 2.4), rnd(-.15, .15), rnd(1.6, 2.8), .3, 1.5, .95, .97, 1, .82, .88, .94, .5, 0, .2);
