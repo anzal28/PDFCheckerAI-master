@@ -1035,7 +1035,7 @@ function updateTorch(dt) {
           const d = Math.hypot((c - c0) * CX, (r - r0) * CZ) / FLAME_R; if (d > 1) continue;
           const i = r * COLS + c; if (solid[i]) continue;
           const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel * .6); const v = ice[i]; if (v <= 0) continue;
-          setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .7) * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
+          setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .93) * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
         }
       if (removed > .01) {
         for (let k = 0, n = Math.min(6, Math.ceil(removed * .5)); k < n; k++) steamP.emit(aim.x + rnd(-.3, .3), .35, aim.z + rnd(-.3, .3), rnd(-.15, .15), rnd(1.1, 2.4), rnd(-.15, .15), rnd(1.6, 2.8), .3, 1.5, .95, .97, 1, .82, .88, .94, .5, 0, .2);
