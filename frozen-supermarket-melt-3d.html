@@ -91,18 +91,18 @@
   #counter .lbl,#count,#lvlNum,#lvlName,#msg,#pop,#jailTxt,#gbBig,#gbSm,#cdTitle,#cdNum,#cdSub,#tcNum,#tcName,.flt{
     font-family:'Lilita One','Luckiest Guy','Arial Black',Impact,sans-serif;font-weight:400;letter-spacing:.5px;
     -webkit-text-stroke:.05em currentColor;paint-order:fill stroke}
-  #counter{left:22px;transform:none;text-align:left;width:auto;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px)}
-  #counter .lbl{font-size:clamp(20px,2.4vw,32px);color:#fff;line-height:1.05;margin-bottom:6px}
-  #count{font-size:clamp(40px,5.6vw,72px);line-height:1;color:#43d9f2;transition:transform .08s}
+  #counter{left:50%;transform:translateX(-50%);text-align:center;width:760px;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px)}
+  #counter .lbl{font-size:clamp(30px,3.6vw,46px);color:#fff;line-height:1.05;margin-bottom:6px}
+  #count{font-size:clamp(60px,8.2vw,106px);line-height:1;color:#43d9f2;transition:transform .08s}
   #count{transition:color .25s,transform .08s}
   #count.down{color:#4dff7a;-webkit-text-stroke:.05em currentColor}#count.up{color:#ff4d52;-webkit-text-stroke:.05em currentColor}
   #barwrap{display:none}
   #countWrap{position:relative;display:inline-block}
-  #lvlHud{left:22px;top:8px;text-align:left;white-space:nowrap}
+  #lvlHud{left:calc(50% - 2.4 * clamp(60px,8.2vw,106px));top:8px;text-align:left;white-space:nowrap}
   #lvlNum{font-size:clamp(20px,2.3vw,30px);line-height:1;transition:color .3s}
   #lvlName{font-size:clamp(14px,1.6vw,21px);line-height:1.05;margin-top:2px;transition:color .3s}
-  #ctrl{top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px + clamp(20px,2.4vw,32px) + clamp(40px,5.6vw,72px) + 26px)}
-  #alerts{left:50%;top:64px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
+  #ctrl{top:12px}
+  #alerts{left:50%;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + clamp(30px,3.6vw,46px) + clamp(60px,8.2vw,106px) + 44px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
   #alerts #lvlCount{display:none;text-align:center;pointer-events:none}
   #cdTitle{font-size:38px;color:#fff;line-height:1}
   #cdNum{font-size:100px;color:#ffe45c;line-height:1}
@@ -1328,7 +1328,7 @@ function updateLevel(dt, target) {
     lv.t -= dt; fade.style.opacity = Math.max(0, lv.t) / .9; if (lv.t <= 0) { lv.state = 'play'; fade.style.opacity = 0; }
   }
 }
-[['#counter .lbl', 5], ['#count', 9], ['#lvlNum', 5], ['#lvlName', 4], ['#msg', 13], ['#pop', 12], ['#jailTxt', 9], ['#cdTitle', 8], ['#cdNum', 13], ['#cdSub', 4], ['#gbBig', 10], ['#gbSm', 4], ['#tcNum', 13], ['#tcName', 10]]
+[['#counter .lbl', 8], ['#count', 13], ['#lvlNum', 5], ['#lvlName', 4], ['#msg', 13], ['#pop', 12], ['#jailTxt', 9], ['#cdTitle', 8], ['#cdNum', 13], ['#cdSub', 4], ['#gbBig', 10], ['#gbSm', 4], ['#tcNum', 13], ['#tcName', 10]]
   .forEach(([sel, r]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', Math.round(r * .55)); });
 loadLevel(0);
 let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
