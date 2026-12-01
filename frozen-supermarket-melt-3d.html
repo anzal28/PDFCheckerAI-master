@@ -123,12 +123,12 @@
   #tcNum{font-size:108px;color:#fff;line-height:1}
   #tcName{font-size:72px;color:#43d9f2;line-height:1.1}
   #fade{inset:0;background:#000;opacity:0;z-index:15}
-  #saveOv{left:50%;top:60%;transform:translate(-50%,-50%);width:min(72vh,620px);height:min(72vh,620px);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;animation:savePulse 1.2s ease-in-out infinite}
+  #saveOv{left:50%;top:58%;transform:translate(-50%,-50%);width:min(56vh,480px);height:min(56vh,480px);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;animation:savePulse 1.2s ease-in-out infinite}
   #saveOv.urgent{animation:savePulse .45s ease-in-out infinite}
   @keyframes savePulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.045)}}
   #saveImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.85;filter:drop-shadow(0 12px 28px rgba(0,0,0,.45))}
-  #saveTxt{position:relative;font-size:clamp(52px,7.6vw,104px);color:#fff;line-height:1}
-  #saveNum{position:relative;font-size:clamp(66px,10.5vw,138px);color:#fff;line-height:1;margin-top:4px}
+  #saveTxt{position:relative;font-size:clamp(42px,6vw,82px);color:#fff;line-height:1}
+  #saveNum{position:relative;font-size:clamp(54px,8.4vw,110px);color:#fff;line-height:1;margin-top:4px}
   .flt{position:fixed;transform:translate(-50%,-50%);font-size:42px;pointer-events:none;z-index:8;animation:flt .95s ease-out forwards}
   @keyframes flt{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-100px}}
 </style>
@@ -827,8 +827,8 @@ function pickCell(melt, nx, nz, rad) {
 }
 let poolMelt = 0, poolFreeze = 0;
 function runPools() {
-  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = pickCell(true); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000); poolMelt -= ch - affect(c.x, c.z, ch, true); if (k === 0) steamAt(c.x, .3, c.z, 2); }
-  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = pickCell(false); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000); poolFreeze -= ch - affect(c.x, c.z, ch, false); if (k === 0) frostAt(c.x, .3, c.z, 3, 1.5); }
+  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = nearP(true, 12); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000); poolMelt -= ch - affect(c.x, c.z, ch, true); if (k === 0) steamAt(c.x, .3, c.z, 2); }
+  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = nearP(false, 12); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000); poolFreeze -= ch - affect(c.x, c.z, ch, false); if (k === 0) frostAt(c.x, .3, c.z, 3, 1.5); }
 }
 const clampAmt = (a, melt) => Math.max(0, Math.min(a, melt ? total * UNIT : (TOTAL0 * ICE_CAP - total) * UNIT));
 
@@ -1088,16 +1088,16 @@ function noiseHit(dur, freq, vol, type = 'lowpass') {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur);
 }
 const sfx = {
-  melt() { noiseHit(.6, 1800, .25, 'bandpass'); beep(520, .5, 'sawtooth', .08, 160); },
-  freeze() { [880, 1175, 1568].forEach((f, i) => beep(f, .35, 'triangle', .12, 0, i * .07)); },
-  thud() { const n = performance.now(); if (n - lastThud < 70) return; lastThud = n; beep(110, .3, 'sine', .35, 35); noiseHit(.25, 800, .2); },
-  jail() { beep(180, .5, 'square', .12, 90); beep(95, .6, 'sawtooth', .18, 60, .05); noiseHit(.3, 2500, .2, 'highpass'); },
+  melt() {},
+  freeze() {},
+  thud() {},
+  jail() {},
   tick(u) { beep(u ? 990 : 660, .12, 'square', .1); },
-  cancel() { [523, 659, 784, 1047].forEach((f, i) => beep(f, .25, 'triangle', .16, 0, i * .09)); },
-  galaxy() { beep(110, 1.2, 'sawtooth', .15, 400); beep(220, 1.4, 'sine', .15, 880); },
-  reset() { noiseHit(1.2, 3000, .3, 'highpass'); beep(300, 1, 'sawtooth', .15, 1400); beep(1500, .8, 'triangle', .12, 400, .15); },
+  cancel() {},
+  galaxy() {},
+  reset() {},
   clear() { [392, 523, 659, 784, 1047].forEach((f, i) => beep(f, .3, 'square', .1, 0, i * .08)); },
-  follow() { beep(1175, .16, 'triangle', .1); beep(1568, .2, 'triangle', .08, 0, .07); },
+  follow() {},
   step() { noiseHit(.07, 600 + Math.random() * 400, .08); noiseHit(.04, 5000, .03, 'highpass'); },
   crackle() { noiseHit(.05, 2000 + Math.random() * 5000, .13, 'highpass'); if (Math.random() < .3) beep(900 + Math.random() * 900, .05, 'square', .04, 300); },
   ignite() { noiseHit(.4, 800, .35, 'bandpass'); beep(160, .25, 'sawtooth', .08, 60); }
@@ -1115,17 +1115,19 @@ function emojiSprite(e, size) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(size, size, 1); scene.add(s); return s;
 }
 const killSprite = s => { scene.remove(s); s.material.dispose(); };
+function focus() { return { x: clamp(P.x - Math.sin(P.yaw) * 5, -HX + 3, HX - 3), z: clamp(P.z - Math.cos(P.yaw) * 5, -HZ + 3, HZ - 3) }; }   // the spot in front of you
+function nearP(melt, rad = 11) { const f = focus(); return pickCell(melt, f.x, f.z, rad) || pickCell(melt, P.x, P.z, 22) || pickCell(melt); }
 function runner(emoji, amount, dur, melt, path) {
   amount = clampAmt(amount, melt); if (amount <= 0) { feed('Nothing to ' + (melt ? 'melt' : 'freeze') + '!', melt ? 'melt' : 'freeze'); return; }
-  const rtl = Math.random() < .5, ph = rnd(6), fly = emoji === '🕊️' || emoji === '🧊', SPAN = 36;
-  const bx = clamp(P.x - Math.sin(P.yaw) * 10, -HX + 10, HX - 10), bz = clamp(P.z - Math.cos(P.yaw) * 10, -HZ + 6, HZ - 6);
+  const rtl = Math.random() < .5, ph = rnd(6), fly = emoji === '🕊️' || emoji === '🧊', SPAN = 12;
+  const fc = focus(), bx = fc.x, bz = fc.z;
   ents.push({ type: 'runner', emoji, melt, t: 0, dur, rem: amount, rate: amount / dur, fly, sp: emojiSprite(emoji, fly ? 2 : 2.2),
-    pos(u) { const uu = rtl ? 1 - u : u, x = clamp(bx - SPAN + 2 * SPAN * uu, -HX + 1, HX - 1); return [x, path === 'zig' ? clamp(bz + 9 * Math.sin(u * Math.PI * 4 + ph), -HZ + 2, HZ - 2) : clamp(bz + 2.5 * Math.sin(u * 7 + ph), -HZ + 2, HZ - 2)]; } });
+    pos(u) { const uu = rtl ? 1 - u : u, x = clamp(bx - SPAN + 2 * SPAN * uu, -HX + 1, HX - 1); return [x, path === 'zig' ? clamp(bz + 5 * Math.sin(u * Math.PI * 4 + ph), -HZ + 2, HZ - 2) : clamp(bz + 2.5 * Math.sin(u * 7 + ph), -HZ + 2, HZ - 2)]; } });
   melt ? sfx.melt() : sfx.freeze();
 }
 function rain(emoji, amount, dur, count, melt) {
   amount = clampAmt(amount, melt); if (amount <= 0) { feed('Nothing to ' + (melt ? 'melt' : 'freeze') + '!', melt ? 'melt' : 'freeze'); return; }
-  for (let i = 0; i < count; i++) { const c = (i % 2 ? pickCell(melt, P.x, P.z, 30) : pickCell(melt)) || pickCell(melt) || { x: rnd(-HX + 2, HX - 2), z: rnd(-HZ + 2, HZ - 2) }; ents.push({ type: 'drop', emoji, melt, t: 0, delay: rnd(dur), fall: .25, share: amount / count, tx: c.x, tz: c.z, sp: null }); }
+  for (let i = 0; i < count; i++) { const c = nearP(melt, 10) || { x: rnd(-HX + 2, HX - 2), z: rnd(-HZ + 2, HZ - 2) }; ents.push({ type: 'drop', emoji, melt, t: 0, delay: rnd(dur), fall: .25, share: amount / count, tx: c.x, tz: c.z, sp: null }); }
   melt ? sfx.galaxy() : sfx.freeze();
 }
 function updateEnts(dt) {
@@ -1175,7 +1177,7 @@ const cage = new THREE.Group(); cage.visible = false; scene.add(cage);
 function onFollow(user) {
   feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#6fd3ff', user); sfx.follow();
   const amt = clampAmt(250, false); if (amt <= 0) return;
-  const c = pickCell(false, P.x, P.z, 14) || pickCell(false); if (!c) return;
+  const c = nearP(false, 8); if (!c) return;
   poolFreeze += affect(c.x, c.z, amt, false); frostAt(c.x, .4, c.z, 14, 2.2); ring(c.x, c.z, 1.6, 0xbfeaff, .5);
 }
 function jail() { jailT = 5; jailShake = .5; mouseDown = false; sfx.jail(); addShake(.6); }
