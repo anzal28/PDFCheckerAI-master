@@ -89,7 +89,7 @@
   /* ===== cartoon text style: chunky rounded font, black outline, bold cyan numbers ===== */
   *{font-synthesis:none}
   body,button{font-family:'Lilita One','Luckiest Guy','Arial Black',Impact,sans-serif}
-  #counter .lbl,#count,#lvlNum,#lvlName,#msg,#pop,#jailTxt,#gbBig,#gbSm,#cdTitle,#cdNum,#cdSub,#tcNum,#tcName,.flt{
+  #counter .lbl,#count,#lvlNum,#lvlName,#msg,#pop,#jailTxt,#gbBig,#gbSm,#cdTitle,#cdNum,#cdSub,#tcNum,#tcName,#saveTxt,#saveNum,.flt{
     font-family:'LuckyGuy','Luckiest Guy','Lilita One','Arial Black',Impact,sans-serif;font-weight:400;letter-spacing:1px;
     -webkit-text-stroke:0}
   #counter{left:50%;transform:translateX(-50%);text-align:center;width:760px;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px)}
@@ -123,6 +123,12 @@
   #tcNum{font-size:108px;color:#fff;line-height:1}
   #tcName{font-size:72px;color:#43d9f2;line-height:1.1}
   #fade{inset:0;background:#000;opacity:0;z-index:15}
+  #saveOv{left:50%;top:61%;transform:translate(-50%,-50%);width:min(66vh,560px);height:min(66vh,560px);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;animation:savePulse 1.2s ease-in-out infinite}
+  #saveOv.urgent{animation:savePulse .45s ease-in-out infinite}
+  @keyframes savePulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.045)}}
+  #saveImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.6;filter:drop-shadow(0 12px 28px rgba(0,0,0,.45))}
+  #saveTxt{position:relative;font-size:clamp(52px,7.6vw,104px);color:#fff;line-height:1}
+  #saveNum{position:relative;font-size:clamp(66px,10.5vw,138px);color:#fff;line-height:1;margin-top:4px}
   .flt{position:fixed;transform:translate(-50%,-50%);font-size:42px;pointer-events:none;z-index:8;animation:flt .95s ease-out forwards}
   @keyframes flt{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-100px}}
 </style>
@@ -133,6 +139,7 @@
 <div id="flash" class="hud"></div>
 <div id="cross" class="hud"></div>
 
+<div id="saveOv" class="hud"><img id="saveImg" alt=""><div id="saveTxt">SAVE!</div><div id="saveNum">60</div></div>
 <div id="lvlHud" class="hud"><div id="lvlNum">LEVEL 1/5</div><div id="lvlName">SUPERMARKET</div></div>
 <div id="counter" class="hud">
   <div class="lbl">ICE LEFT</div>
@@ -1197,10 +1204,22 @@ galaxyM.rotation.x = Math.PI / 2; galaxyG.add(galaxyM); galaxyG.position.set(0, 
 let galaxy = null, wave = null, galaxyVis = 0, lastSec = 99, msgT = 0, flashA = 0;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 function showMsg(t, color, secs = 2.4) { const m = $('msg'); m.textContent = t; m.style.color = color; m.style.display = 'block'; msgT = secs; }
-function startGalaxy() { if (galaxy) { feed('🌌 Galaxy already counting down!', 'galaxy'); return; } galaxy = { t: 60 }; lastSec = 99; sfx.galaxy(); $('galaxyBanner').style.display = 'block'; addShake(.4); }
+const GIFT_IMG = new URLSearchParams(location.search).get('giftimg');
+(function () {
+  const arc = (r, c) => `<path d="M${200 - r} 150 A${r} ${r} 0 0 0 ${200 + r} 150 Z" fill="${c}"/>`;
+  const seeds = [[130, 190, -30], [170, 215, 10], [215, 225, 0], [255, 210, -10], [150, 245, 20], [200, 262, 0], [250, 245, -20], [105, 175, -50], [295, 180, 40]].map(([x, y, a]) => `<ellipse cx="${x}" cy="${y}" rx="7" ry="12" transform="rotate(${a} ${x} ${y})" fill="#2a1a1a"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><radialGradient id="f" cx="50%" cy="20%" r="85%"><stop offset="0" stop-color="#ff6b7a"/><stop offset="1" stop-color="#e0243c"/></radialGradient></defs>
+  ${arc(176, '#17602d')}${arc(164, '#69c46a')}${arc(150, '#f3fae6')}${arc(138, 'url(#f)')}${seeds}
+  <path d="M200 262 C130 205 138 150 182 150 C194 150 200 160 200 168 C200 160 206 150 218 150 C262 150 270 205 200 262 Z" fill="#ffb6cf" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M168 175 C160 190 168 200 178 208" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+  <path d="M110 120 C96 105 100 90 114 90 C120 90 124 95 124 100 C124 95 128 90 134 90 C148 90 150 105 124 125 Z" fill="#ff7aa8" stroke="#fff" stroke-width="3"/>
+  <path d="M296 108 C286 98 289 88 298 88 C302 88 305 91 305 95 C305 91 308 88 312 88 C321 88 323 98 305 111 Z" fill="#ff9fc0" stroke="#fff" stroke-width="3"/></svg>`;
+  $('saveImg').src = GIFT_IMG || ('data:image/svg+xml;utf8,' + encodeURIComponent(svg));
+})();
+function startGalaxy() { if (galaxy) { feed('🌌 Galaxy already counting down!', 'galaxy'); return; } galaxy = { t: 60 }; lastSec = 99; sfx.galaxy(); $('saveNum').textContent = 60; $('saveOv').classList.remove('urgent'); $('saveOv').style.display = 'flex'; addShake(.4); }
 function cancelGalaxy() {
   if (!galaxy) { feed('🍉 No Galaxy to cancel', 'save'); return; }
-  galaxy = null; $('galaxyBanner').style.display = 'none'; sfx.cancel(); showMsg('🍉 GALAXY CANCELLED!', '#4be28a', 2.6);
+  galaxy = null; $('saveOv').style.display = 'none'; sfx.cancel(); showMsg('🍉 GALAXY CANCELLED!', '#4be28a', 2.6);
   for (let i = 0; i < 120; i++) addP.emit(P.x + rnd(-6, 6), rnd(1, 4.5), P.z + rnd(-6, 6), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.8, 1.6), .25, .05, .5, 1, .6, .2, 1, .4, .9, 0, .5);
 }
 function resetIce() { lv.ms = 0; wave = { r: 0 }; flashA = .3; poolMelt = poolFreeze = 0; ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; sfx.reset(); addShake(1); showMsg('LEVEL RESET!', '#d8b8ff', 2.8); }
@@ -1211,9 +1230,9 @@ function updateGalaxy(dt, now) {
   let tint = 0, urgent = false;
   if (galaxy) {
     galaxy.t -= dt; const s = Math.ceil(galaxy.t); urgent = galaxy.t <= 10;
-    if (galaxy.t <= 0) { galaxy = null; $('galaxyBanner').style.display = 'none'; resetIce(); }
+    if (galaxy.t <= 0) { galaxy = null; $('saveOv').style.display = 'none'; resetIce(); }
     else {
-      $('gbBig').textContent = `🌌 ${s}s`; $('gbSm').textContent = 'GALAXY: THIS LEVEL RESETS — send 🍉 Watermelon Love to stop it!'; $('galaxyBanner').classList.toggle('urgent', urgent);
+      $('saveNum').textContent = s; $('saveOv').classList.toggle('urgent', urgent);
       if (s !== lastSec) { lastSec = s; if (urgent) { sfx.tick(s <= 3); addShake(.18); } }
       tint = (.2 + .8 * (1 - galaxy.t / 60)) * (.7 + .3 * Math.sin(now / 1000 * (3 + (60 - galaxy.t) / 5)));
     }
@@ -1339,7 +1358,7 @@ function updateLevel(dt, target) {
     lv.t -= dt; fade.style.opacity = Math.max(0, lv.t) / .9; if (lv.t <= 0) { lv.state = 'play'; fade.style.opacity = 0; }
   }
 }
-[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 6, 8], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
+[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 6, 8], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
