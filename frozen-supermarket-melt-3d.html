@@ -91,18 +91,18 @@
   #counter .lbl,#count,#lvlNum,#lvlName,#msg,#pop,#jailTxt,#gbBig,#gbSm,#cdTitle,#cdNum,#cdSub,#tcNum,#tcName,.flt{
     font-family:'Lilita One','Luckiest Guy','Arial Black',Impact,sans-serif;font-weight:400;letter-spacing:.5px;
     -webkit-text-stroke:.05em currentColor;paint-order:fill stroke}
-  #counter{width:760px;top:calc(clamp(26px,3.3vw,44px) + clamp(18px,2.3vw,30px) + 22px)}
-  #counter .lbl{font-size:clamp(30px,3.6vw,46px);color:#fff;line-height:1.05;margin-bottom:6px}
-  #count{font-size:clamp(60px,8.2vw,106px);line-height:1;color:#43d9f2;transition:transform .08s}
+  #counter{left:22px;transform:none;text-align:left;width:auto;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px)}
+  #counter .lbl{font-size:clamp(20px,2.4vw,32px);color:#fff;line-height:1.05;margin-bottom:6px}
+  #count{font-size:clamp(40px,5.6vw,72px);line-height:1;color:#43d9f2;transition:transform .08s}
   #count{transition:color .25s,transform .08s}
   #count.down{color:#4dff7a;-webkit-text-stroke:.05em currentColor}#count.up{color:#ff4d52;-webkit-text-stroke:.05em currentColor}
   #barwrap{display:none}
   #countWrap{position:relative;display:inline-block}
-  #lvlHud{left:50%;top:6px;transform:translateX(-50%);text-align:center;white-space:nowrap}
-  #lvlNum{font-size:clamp(26px,3.3vw,44px);line-height:1;transition:color .3s}
-  #lvlName{font-size:clamp(18px,2.3vw,30px);line-height:1.05;margin-top:2px;transition:color .3s}
-  #ctrl{top:12px}
-  #alerts{left:50%;top:calc(clamp(26px,3.3vw,44px) + clamp(18px,2.3vw,30px) + clamp(60px,8.2vw,106px) + 78px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
+  #lvlHud{left:22px;top:8px;text-align:left;white-space:nowrap}
+  #lvlNum{font-size:clamp(20px,2.3vw,30px);line-height:1;transition:color .3s}
+  #lvlName{font-size:clamp(14px,1.6vw,21px);line-height:1.05;margin-top:2px;transition:color .3s}
+  #ctrl{top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px + clamp(20px,2.4vw,32px) + clamp(40px,5.6vw,72px) + 26px)}
+  #alerts{left:50%;top:64px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
   #alerts #lvlCount{display:none;text-align:center;pointer-events:none}
   #cdTitle{font-size:38px;color:#fff;line-height:1}
   #cdNum{font-size:100px;color:#ffe45c;line-height:1}
@@ -723,7 +723,7 @@ function loadLevel(n) {
   P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = -.4; P.vx = P.vz = 0; P.y = 1.7;
   if (auto) setAuto(true);
   lv.ms = 0;
-  lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = L.col;
+  lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
 }
 
 /* =====================================================================
@@ -1301,7 +1301,7 @@ connect();
    MAIN LOOP
    ===================================================================== */
 const lv = { state: 'play', cd: 15, t: 0, ms: 0, upT: 0, downT: 0, skipFlash: false };
-function showTitle() { $('tcNum').textContent = `LEVEL ${LV.n + 1}/${LEVELS.length}`; $('tcName').textContent = LEVELS[LV.n].name; $('tcNum').style.color = $('tcName').style.color = LEVELS[LV.n].col; const c = $('titleCard'); c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); }
+function showTitle() { /* level title pop-up removed on purpose */ }
 function confetti(n) { for (let i = 0; i < n; i++) { const c = pick([[1, .3, .3], [1, .85, .2], [.3, .9, .4], [.3, .7, 1], [.9, .4, 1]]); addP.emit(P.x + rnd(-6, 6), P.y + rnd(-.5, 1.5), P.z + rnd(-6, 6), rnd(-2, 2), rnd(4, 9), rnd(-2, 2), rnd(1.4, 2.4), .16, .1, c[0], c[1], c[2], c[0], c[1], c[2], .9, 6, .3); } }
 function completeLevel() {
   lv.state = 'complete'; $('lvlCount').style.display = 'none'; sfx.clear(); const last = LV.n === LEVELS.length - 1;
@@ -1328,7 +1328,7 @@ function updateLevel(dt, target) {
     lv.t -= dt; fade.style.opacity = Math.max(0, lv.t) / .9; if (lv.t <= 0) { lv.state = 'play'; fade.style.opacity = 0; }
   }
 }
-[['#counter .lbl', 8], ['#count', 13], ['#lvlNum', 8], ['#lvlName', 6], ['#msg', 13], ['#pop', 12], ['#jailTxt', 9], ['#cdTitle', 8], ['#cdNum', 13], ['#cdSub', 4], ['#gbBig', 10], ['#gbSm', 4], ['#tcNum', 13], ['#tcName', 10]]
+[['#counter .lbl', 5], ['#count', 9], ['#lvlNum', 5], ['#lvlName', 4], ['#msg', 13], ['#pop', 12], ['#jailTxt', 9], ['#cdTitle', 8], ['#cdNum', 13], ['#cdSub', 4], ['#gbBig', 10], ['#gbSm', 4], ['#tcNum', 13], ['#tcName', 10]]
   .forEach(([sel, r]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', Math.round(r * .55)); });
 loadLevel(0);
 let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
@@ -1355,7 +1355,8 @@ function frame(now) {
   // HUD
   const target = iceLeft(); shown += (target - shown) * Math.min(1, dt * 8); if (Math.abs(shown - target) < 1) shown = target;
   if (lv.skipFlash) { prevTarget = target; shown = target; lv.upT = lv.downT = 0; lv.skipFlash = false; }
-  if (target > prevTarget + .5) lv.upT = .8; else if (target < prevTarget - .5) lv.downT = .5;
+  const viewerD = (target - prevTarget) + removed * UNIT;   // change that did NOT come from your torch
+  if (target >= 400) { if (viewerD > 2) lv.upT = .8; else if (viewerD < -2) lv.downT = .5; }
   prevTarget = target; lv.upT = Math.max(0, lv.upT - dt); lv.downT = Math.max(0, lv.downT - dt);
   const cn = $('count'); cn.textContent = fmt(shown); cn.className = lv.upT > 0 ? 'up' : lv.downT > 0 ? 'down' : ''; cn.style.transform = lv.downT > 0 ? 'scale(1.05)' : 'scale(1)';
   $('bar').style.transform = `scaleX(${Math.max(0, total / TOTAL0)})`;
