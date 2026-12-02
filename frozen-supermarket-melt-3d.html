@@ -774,9 +774,9 @@ function updateIceTextures(dt) {
     if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
     const v = ice[i], w = wet[i], ht = heat[i];
     if (v > .004) {
-      const t = tex[i], vn = v / ICE_T0, deep = 1 - .22 * Math.min(Math.max(vn - 1, 0), 2) / 2;   // piled-up ice looks a little deeper blue
-      a[o] = (28 + 70 * t) * deep; a[o + 1] = (118 + 80 * t) * deep; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
-      b[o] = b[o + 1] = b[o + 2] = 255 * Math.min(vn, 3) / 3;
+      const t = tex[i], vn = v / ICE_T0;   // looks identical however much ice is piled on
+      a[o] = 28 + 70 * t; a[o + 1] = 118 + 80 * t; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
+      b[o] = b[o + 1] = b[o + 2] = 0;
     } else { a[o] = 40; a[o + 1] = 130; a[o + 2] = 238; a[o + 3] = 0; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
     h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
@@ -787,10 +787,21 @@ function updateIceTextures(dt) {
 const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshPhysicalMaterial({
   map: colorTex, color: 0xffffff, transparent: true, alphaTest: .02, roughness: .12, metalness: .0, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: .3,
   emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
+const BICUBIC_GLSL = `
+vec4 cubicW(float v) { vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v; vec4 s = n * n * n; float x = s.x; float y = s.y - 4.0 * s.x; float z = s.z - 4.0 * s.y + 6.0 * s.x; float w = 6.0 - x - y - z; return vec4(x, y, z, w) * (1.0 / 6.0); }
+float bicubicA(sampler2D smp, vec2 uv) {
+  vec2 texSize = vec2(textureSize(smp, 0)); vec2 inv = 1.0 / texSize; uv = uv * texSize - 0.5; vec2 fxy = fract(uv); uv -= fxy;
+  vec4 xc = cubicW(fxy.x); vec4 yc = cubicW(fxy.y);
+  vec4 c = uv.xxyy + vec2(-0.5, 1.5).xyxy; vec4 s = vec4(xc.xz + xc.yw, yc.xz + yc.yw);
+  vec4 off = c + vec4(xc.yw, yc.yw) / s; off *= inv.xxyy;
+  float a0 = texture2D(smp, off.xz).a, a1 = texture2D(smp, off.yz).a, a2 = texture2D(smp, off.xw).a, a3 = texture2D(smp, off.yw).a;
+  float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
+  return mix(mix(a3, a2, sx), mix(a1, a0, sx), sy);
+}`;
 iceMesh.material.onBeforeCompile = sh => {
   sh.uniforms.detailTex = { value: ICE_DETAIL };
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;').replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.84, 1.1, d1); float cov = diffuseColor.a; diffuseColor.a = smoothstep(.42, .58, cov) * mix(.72, .88, d2);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;\n' + BICUBIC_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.84, 1.1, d1); float cov = bicubicA(map, vUv); diffuseColor.a = smoothstep(.44, .56, cov) * mix(.74, .88, d2);');
 };
 iceMesh.material.customProgramCacheKey = () => 'iceDetail';
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
@@ -940,6 +951,7 @@ tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
 /* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
 let ROBOT = true;
+const camS = { on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0 };
 const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.3); robotG.add(robotInner); scene.add(robotG);
 const RB = { yaw: 0, spin: 0 };
 let sideBrush, heatDisc;
@@ -966,12 +978,16 @@ let sideBrush, heatDisc;
 }
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
-  if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 8); }
+  if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
   RB.spin += dt * (5 + fireLevel * 12);
   // third-person camera orbiting the robot (mouse = orbit, like the reference video)
   const e = clamp(-P.pitch, .3, 1.35), D = 3.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
-  camera.position.set(clamp(P.x + Math.sin(P.yaw) * dh, -HX + .4, HX - .4) + (Math.random() - .5) * sh, h + (Math.random() - .5) * sh, clamp(P.z + Math.cos(P.yaw) * dh, -HZ + .4, HZ - .4));
-  camera.lookAt(P.x - Math.sin(P.yaw) * 2.0, .25, P.z - Math.cos(P.yaw) * 2.0);
+  const dpx = clamp(P.x + Math.sin(P.yaw) * dh, -HX + .4, HX - .4), dpz = clamp(P.z + Math.cos(P.yaw) * dh, -HZ + .4, HZ - .4), ltx = P.x - Math.sin(P.yaw) * 2.0, ltz = P.z - Math.cos(P.yaw) * 2.0;
+  if (!camS.on || Math.hypot(camS.x - dpx, camS.z - dpz) > 8) { camS.x = dpx; camS.y = h; camS.z = dpz; camS.lx = ltx; camS.lz = ltz; camS.on = true; }
+  const cs = 1 - Math.exp(-dt * 12);   // smooth follow
+  camS.x += (dpx - camS.x) * cs; camS.y += (h - camS.y) * cs; camS.z += (dpz - camS.z) * cs; camS.lx += (ltx - camS.lx) * cs; camS.lz += (ltz - camS.lz) * cs;
+  camera.position.set(camS.x + (Math.random() - .5) * sh, camS.y + (Math.random() - .5) * sh, camS.z);
+  camera.lookAt(camS.lx, .25, camS.lz);
   const fv = 70 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
   camera.updateMatrixWorld(true);
   // model
@@ -1017,7 +1033,7 @@ function updatePlayer(dt) {
   } else {
     const ix = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), iz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
     const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.5 : 4.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
-    const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * 10);
+    const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * (ROBOT ? 6 : 10));
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
       const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : .42;
@@ -1478,7 +1494,7 @@ function updateLevel(dt, target) {
 [['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 3, 4], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
-let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
+let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
 function hintText() { return ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
@@ -1488,7 +1504,7 @@ function frame(now) {
   mistT = 0;
   const removed = updateTorch(dt);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
-  updateIceTextures(dt);
+  texAcc += dt; if (texAcc >= 1 / 30) { updateIceTextures(texAcc); texAcc = 0; }   // texture refresh at 30 Hz keeps the frame rate smooth
   // sparkle glints on fresh ice
   sparkT += dt; if (sparkT > .05) { sparkT = 0; const c = pickCell(true); if (c) addP.emit(c.x, .3, c.z, 0, .1, 0, rnd(.5, .9), .16, .02, 1, 1, 1, .7, .9, 1, 1, 0, 0); }
   addP.update(dt); steamP.update(dt); dropP.update(dt);
@@ -1498,8 +1514,9 @@ function frame(now) {
 
   // audio levels + crackle
   if (AC) {
-    const t = AC.currentTime; flameG.gain.setTargetAtTime(fireLevel * .15, t, .06); rumbleG.gain.setTargetAtTime(fireLevel * .35, t, .08); hissG.gain.setTargetAtTime(Math.min(.22, removed * .02), t, .05);
-    crackT -= dt; if (removed > .2 && crackT <= 0) { sfx.crackle(); crackT = rnd(.04, .14); }
+    const t = AC.currentTime; const snd = ROBOT ? 0 : 1;   // the robot is silent: no wind / hum, no pick-up crackle
+    flameG.gain.setTargetAtTime(fireLevel * .15 * snd, t, .06); rumbleG.gain.setTargetAtTime(fireLevel * .35 * snd, t, .08); hissG.gain.setTargetAtTime(Math.min(.22, removed * .02) * snd, t, .05);
+    crackT -= dt; if (!ROBOT && removed > .2 && crackT <= 0) { sfx.crackle(); crackT = rnd(.04, .14); }
   }
   // HUD
   const target = iceLeft(); shown += (target - shown) * Math.min(1, dt * 22); if (Math.abs(shown - target) < 1) shown = target;
