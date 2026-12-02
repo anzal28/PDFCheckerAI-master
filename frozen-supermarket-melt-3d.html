@@ -774,10 +774,10 @@ function updateIceTextures(dt) {
     if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
     const v = ice[i], w = wet[i], ht = heat[i];
     if (v > .004) {
-      const t = tex[i], vn = v / ICE_T0, soft = Math.min(1, vn / .3), ss = soft * soft * (3 - 2 * soft);   // thin ice fades out smoothly = soft, rounded edges
-      a[o] = 25 + 75 * t; a[o + 1] = 115 + 85 * t; a[o + 2] = 235 + 20 * t; a[o + 3] = 255 * ss * Math.min(1, .66 + .05 * Math.min(vn, 3) + .12 * t);
+      const t = tex[i], vn = v / ICE_T0, deep = 1 - .22 * Math.min(Math.max(vn - 1, 0), 2) / 2;   // piled-up ice looks a little deeper blue
+      a[o] = (28 + 70 * t) * deep; a[o + 1] = (118 + 80 * t) * deep; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
       b[o] = b[o + 1] = b[o + 2] = 255 * Math.min(vn, 3) / 3;
-    } else { a[o] = 205; a[o + 1] = 228; a[o + 2] = 255; a[o + 3] = w * 55; b[o] = b[o + 1] = b[o + 2] = 0; }
+    } else { a[o] = 40; a[o + 1] = 130; a[o + 2] = 238; a[o + 3] = 0; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
     h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
   }
@@ -790,7 +790,7 @@ const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THRE
 iceMesh.material.onBeforeCompile = sh => {
   sh.uniforms.detailTex = { value: ICE_DETAIL };
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;').replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.8, 1.12, d1); diffuseColor.a *= mix(.72, 1.2, d2);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;').replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.84, 1.1, d1); float cov = diffuseColor.a; diffuseColor.a = smoothstep(.42, .58, cov) * mix(.72, .88, d2);');
 };
 iceMesh.material.customProgramCacheKey = () => 'iceDetail';
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
@@ -833,8 +833,8 @@ function pickCell(melt, nx, nz, rad) {
 }
 let poolMelt = 0, poolFreeze = 0;
 function runPools() {
-  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = nearP(true, 12); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000), r = squarePatch(c.x, c.z, ch, true); poolMelt -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, true); }
-  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = nearP(false, 12); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000), r = squarePatch(c.x, c.z, ch, false); poolFreeze -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, false); }
+  for (let k = 0; k < 4 && poolMelt > 0; k++) { const c = nearP(true, 8); if (!c) { poolMelt = 0; break; } const ch = Math.min(poolMelt, 80000), r = squarePatch(c.x, c.z, ch, true); poolMelt -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, true); }
+  for (let k = 0; k < 4 && poolFreeze > 0; k++) { const c = nearP(false, 8); if (!c) { poolFreeze = 0; break; } const ch = Math.min(poolFreeze, 80000), r = squarePatch(c.x, c.z, ch, false); poolFreeze -= ch - r.left; if (k === 0) squareFx(c.x, c.z, r.half, false); }
 }
 const clampAmt = (a, melt) => Math.max(0, Math.min(a, melt ? total * UNIT : (TOTAL0 * ICE_CAP - total) * UNIT));
 
@@ -977,7 +977,7 @@ function updateRobot(dt) {
   // model
   robotG.visible = true; torchG.visible = false; tipLight.intensity = 0;
   robotG.position.set(P.x, Math.sin(performance.now() * .05) * .002 * fireLevel, P.z); robotG.rotation.set(-Math.min(spd / 9, 1) * .05, RB.yaw, 0, 'YXZ');
-  sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = fireLevel * (.3 + Math.random() * .08);
+  sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = 0;
   // it melts the patch right in front of it, exactly like the torch's flame did
   const ax = P.x - Math.sin(RB.yaw) * .4, az = P.z - Math.cos(RB.yaw) * .4; aim.set(ax, .1, az);
   let removed = 0;
@@ -987,15 +987,13 @@ function updateRobot(dt) {
       for (let c = Math.max(0, Math.floor(c0 - rc)); c <= Math.min(COLS - 1, Math.ceil(c0 + rc)); c++) {
         const d = Math.hypot((c - c0) * CX, (r - r0) * CZ) / RR; if (d > 1) continue;
         const i = r * COLS + c; if (solid[i]) continue;
-        const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel * .6); const v = ice[i]; if (v <= 0) continue;
+        const fall = 1 - d; const v = ice[i]; if (v <= 0) continue;
         setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
       }
     if (removed > .01) {
-      for (let k = 0, n = Math.min(5, Math.ceil(removed * .5)); k < n; k++) steamP.emit(ax + rnd(-.4, .4), .3, az + rnd(-.4, .4), rnd(-.15, .15), rnd(1.1, 2.2), rnd(-.15, .15), rnd(1.4, 2.4), .3, 1.4, .95, .97, 1, .82, .88, .94, .45, 0, .2);
-      dropsAt(ax, .3, az, 2, 2);
-      for (let k = 0; k < 2; k++) dropP.emit(ax + rnd(-.4, .4), .25, az + rnd(-.4, .4), rnd(-1.6, 1.6), rnd(2.2, 4), rnd(-1.6, 1.6), rnd(.5, .9), .1, .08, .85, .95, 1, .75, .9, 1, 1, 12, 0);
+      for (let k = 0, n = Math.min(6, Math.ceil(removed * .6)); k < n; k++) { const an = rnd(6.28), rr = rnd(.15, RR), sx = ax + Math.cos(an) * rr, sz = az + Math.sin(an) * rr; dropP.emit(sx, .1, sz, (P.x - sx) * 5, 1.1, (P.z - sz) * 5, .22, .07, .03, .75, .9, 1, .6, .8, 1, .95, 0, 2); }   // bits of ice get sucked in
     }
-    flameLight.position.set(ax, .7, az); flameLight.color.setHex(0xff8a3d); flameLight.intensity = fireLevel * .5;
+    flameLight.intensity = 0;
   } else flameLight.intensity = 0;
   return removed;
 }
@@ -1190,8 +1188,8 @@ function emojiSprite(e, size) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(size, size, 1); scene.add(s); return s;
 }
 const killSprite = s => { scene.remove(s); s.material.dispose(); };
-function focus() { return { x: clamp(P.x - Math.sin(P.yaw) * 5, -HX + 3, HX - 3), z: clamp(P.z - Math.cos(P.yaw) * 5, -HZ + 3, HZ - 3) }; }   // the spot in front of you
-function nearP(melt, rad = 11) { const f = focus(); return pickCell(melt, f.x, f.z, rad) || pickCell(melt, P.x, P.z, 22) || pickCell(melt); }
+function focus() { return { x: clamp(P.x - Math.sin(P.yaw) * 5.5, -HX + 3, HX - 3), z: clamp(P.z - Math.cos(P.yaw) * 5.5, -HZ + 3, HZ - 3) }; }   // the spot in front of you
+function nearP(melt, rad = 5) { const f = focus(); return pickCell(melt, f.x, f.z, rad) || pickCell(melt, P.x, P.z, 22) || pickCell(melt); }
 
 /* ---------- square patches: gifts and follows add / remove ice as clean squares, instantly ---------- */
 function ringCells(c0, r0, h) {
@@ -1234,7 +1232,7 @@ function squares(total, melt, parts) {       // apply a gift / follow right now,
   for (let k = 0; k < parts; k++) {
     let rem = total / parts;
     for (let tries = 0; tries < 30 && rem > 1; tries++) {
-      let c = null; for (let tr = 0; tr < 14; tr++) { const cand = nearP(melt, 12); if (!cand) break; c = cand; if (!centers.some(q => Math.hypot(q.x - cand.x, q.z - cand.z) < 5)) break; }
+      let c = null; for (let tr = 0; tr < 14; tr++) { const cand = nearP(melt, 5.5); if (!cand) break; c = cand; if (!centers.some(q => Math.hypot(q.x - cand.x, q.z - cand.z) < 3.5)) break; }
       if (!c) break; centers.push(c);
       const r = squarePatch(c.x, c.z, rem, melt); rem = r.left; squareFx(c.x, c.z, r.half, melt);
     }
