@@ -77,7 +77,8 @@
     text-shadow:0 0 20px #000,0 4px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #pop{left:50%;top:210px;transform:translateX(-50%);font-size:34px;font-weight:900;white-space:nowrap;opacity:0;
     text-shadow:0 0 16px #000,0 3px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
-  #pop.go{animation:pop 1.1s ease-out}
+  #pop.go{animation:popUnder 1.3s ease-out}
+  @keyframes popUnder{0%{opacity:0;transform:translateX(-50%) scale(.6)}12%{opacity:1;transform:translateX(-50%) scale(1.15)}22%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1)}}
   @keyframes pop{0%{opacity:0;transform:translateX(-50%) scale(.5)}15%{opacity:1;transform:translateX(-50%) scale(1.25)}30%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-30px) scale(1)}}
   #jailTxt{left:50%;top:55%;transform:translateX(-50%);font-size:40px;font-weight:900;color:#ff7aa2;display:none;text-shadow:0 0 18px #000,0 3px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #keys{left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:999px;color:#cfe3ff;white-space:nowrap}
@@ -103,7 +104,7 @@
   #lvlNum{font-size:clamp(20px,2.3vw,30px);line-height:1;transition:color .3s}
   #lvlName{font-size:clamp(14px,1.6vw,21px);line-height:1.05;margin-top:2px;transition:color .3s}
   #ctrl{top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 26px)}
-  #alerts{left:50%;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + clamp(30px,3.6vw,46px) + clamp(60px,8.2vw,106px) + 44px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
+  #alerts{left:50%;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + clamp(30px,3.6vw,46px) + clamp(60px,8.2vw,106px) + clamp(70px,8vw,110px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
   #alerts #lvlCount{display:none;text-align:center;pointer-events:none}
   #cdTitle{font-size:38px;color:#fff;line-height:1}
   #cdNum{font-size:100px;color:#ffe45c;line-height:1}
@@ -114,8 +115,8 @@
   #galaxyBanner.urgent #gbBig{color:#ff7a7a}
   #gbSm{font-size:20px;color:#fff;-webkit-text-stroke:.03em currentColor}
   #msg{font-size:92px;top:46%;line-height:1}
-  #pop{font-size:82px;top:56%;line-height:1;text-align:center}
-  #pop .who{font-size:.36em;color:#fff;margin-top:6px;-webkit-text-stroke:.05em currentColor}
+  #pop{font-size:clamp(28px,3.9vw,54px);left:50%;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 16px + clamp(30px,3.6vw,46px) + clamp(60px,8.2vw,106px) + 14px);line-height:1;text-align:center}
+  #pop .who{font-size:.5em;color:#fff;margin-top:4px;-webkit-text-stroke:0}
   #jailTxt{font-size:60px;top:68%;line-height:1}
   #titleCard{left:50%;top:30%;transform:translate(-50%,-50%);text-align:center;opacity:0;white-space:nowrap}
   #titleCard.go{animation:tc 3.4s ease-out}
@@ -123,6 +124,12 @@
   #tcNum{font-size:108px;color:#fff;line-height:1}
   #tcName{font-size:72px;color:#43d9f2;line-height:1.1}
   #fade{inset:0;background:#000;opacity:0;z-index:15}
+  @media (max-aspect-ratio: 1/1){
+    #legend{top:auto;bottom:58px;right:8px;width:206px;padding:6px 8px;transform:scale(.82);transform-origin:bottom right}
+    #test{bottom:8px;right:8px;width:206px;transform:scale(.82);transform-origin:bottom right}
+    #feed{bottom:60px;max-width:58%}
+    #keys{display:none}
+  }
   #saveOv{left:50%;top:58%;transform:translate(-50%,-50%);width:min(56vh,480px);height:min(56vh,480px);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;animation:savePulse 1.2s ease-in-out infinite}
   #saveOv.urgent{animation:savePulse .45s ease-in-out infinite}
   @keyframes savePulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.045)}}
@@ -728,7 +735,7 @@ function loadLevel(n) {
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
-  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.75 : -.4; P.vx = P.vz = 0; P.y = 1.7;
+  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.55 : -.4; P.vx = P.vz = 0; P.y = 1.7;
   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
@@ -765,12 +772,11 @@ function updateIceTextures(dt) {
     if (wet[i] > 0) wet[i] = Math.max(0, wet[i] - dt * .1);
     if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
     const v = ice[i], w = wet[i], ht = heat[i];
-    if (v > .03) {
-      const t = tex[i], c = i % COLS, r = (i / COLS) | 0; let rim = 0;
-      if (c > 0 && ice[i - 1] < .03 && !solid[i - 1]) rim = 1; else if (c < COLS - 1 && ice[i + 1] < .03 && !solid[i + 1]) rim = 1; else if (r > 0 && ice[i - COLS] < .03 && !solid[i - COLS]) rim = 1; else if (r < ROWS - 1 && ice[i + COLS] < .03 && !solid[i + COLS]) rim = 1;
-      a[o] = 30 + 90 * t + rim * 90; a[o + 1] = 130 + 80 * t + rim * 60; a[o + 2] = 232 + 20 * t; a[o + 3] = 255 * (.38 + .12 * Math.min(v / ICE_T0, 3) + .18 * t + rim * .3);
-      b[o] = b[o + 1] = b[o + 2] = 255 * Math.min(v / ICE_T0, 3) / 3;
-    } else { a[o] = 70; a[o + 1] = 125; a[o + 2] = 170; a[o + 3] = w * 90; b[o] = b[o + 1] = b[o + 2] = 0; }
+    if (v > .004) {
+      const t = tex[i], vn = v / ICE_T0, soft = Math.min(1, vn / .3), ss = soft * soft * (3 - 2 * soft);   // thin ice fades out smoothly = soft, rounded edges
+      a[o] = 25 + 75 * t; a[o + 1] = 115 + 85 * t; a[o + 2] = 235 + 20 * t; a[o + 3] = 255 * ss * Math.min(1, .66 + .05 * Math.min(vn, 3) + .12 * t);
+      b[o] = b[o + 1] = b[o + 2] = 255 * Math.min(vn, 3) / 3;
+    } else { a[o] = 205; a[o + 1] = 228; a[o + 2] = 255; a[o + 3] = w * 55; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
     h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
   }
@@ -962,10 +968,10 @@ function updateRobot(dt) {
   if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 8); }
   RB.spin += dt * (5 + fireLevel * 12);
   // third-person camera orbiting the robot (mouse = orbit, like the reference video)
-  const e = clamp(-P.pitch, .45, 1.35), D = 3.8, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
+  const e = clamp(-P.pitch, .3, 1.35), D = 3.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
   camera.position.set(clamp(P.x + Math.sin(P.yaw) * dh, -HX + .4, HX - .4) + (Math.random() - .5) * sh, h + (Math.random() - .5) * sh, clamp(P.z + Math.cos(P.yaw) * dh, -HZ + .4, HZ - .4));
-  camera.lookAt(P.x, .35, P.z);
-  const fv = 64 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
+  camera.lookAt(P.x - Math.sin(P.yaw) * 2.0, .25, P.z - Math.cos(P.yaw) * 2.0);
+  const fv = 70 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
   camera.updateMatrixWorld(true);
   // model
   robotG.visible = true; torchG.visible = false; tipLight.intensity = 0;
@@ -1045,7 +1051,7 @@ function showPop(text, color, who) { popQ.push([text, color, who]); if (popQ.len
 function runPopQ(dt) { popT -= dt; if (popT <= 0 && popQ.length) { const [a, b, c] = popQ.shift(); showPopNow(a, b, c); popT = popQ.length > 6 ? .25 : popQ.length > 2 ? .45 : .8; } }
 function showPopNow(text, color, who) {
   const pop = $('pop'); pop.textContent = ''; const a = document.createElement('div'); a.textContent = text; pop.appendChild(a);
-  if (who) { const w = document.createElement('div'); w.className = 'who'; w.textContent = String(who).toUpperCase().slice(0, 18); w.style.textShadow = outlineShadow(5, '#000', 3); pop.appendChild(w); }
+  if (who) { const w = document.createElement('div'); w.className = 'who'; w.textContent = String(who).toUpperCase().slice(0, 18); w.style.textShadow = outlineShadow(2, '#000', 2); pop.appendChild(w); }
   pop.style.color = color; pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go');
 }
 /* flame, melting, heat -- returns amount of ice removed this frame (cell units) */
@@ -1291,7 +1297,7 @@ const cage = new THREE.Group(); cage.visible = false; scene.add(cage);
   const cl = new THREE.PointLight(0xffd6e0, 1.2, 8); cl.position.set(0, 3, 0); cage.add(cl);
 }
 function onFollow(user) {
-  feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#6fd3ff', user); sfx.follow();
+  feed(`${user ? user + ' followed' : 'New follow'}  +250 ICE`, 'freeze'); showPop('+250', '#ff4d52', user); sfx.follow();
   squares(250, false, 1);
 }
 function jail() { jailT = 5; jailShake = .5; mouseDown = false; sfx.jail(); addShake(.6); }
@@ -1359,15 +1365,15 @@ function updateGalaxy(dt, now) {
    GIFTS
    ===================================================================== */
 const GIFTS = [
-  { key: 'papercrane',     name: 'Paper Crane',     eff: '-10K ICE',  icon: '🕊️', cls: 'melt',   col: '#ff8a3d', pop: '-10,000',  run: () => squares(10000, true, 1) },
-  { key: 'festexplorer',   name: 'Fest Explorer',   eff: '+10K ICE',  icon: '🧊', cls: 'freeze', col: '#6fd3ff', pop: '+10,000',  run: () => squares(10000, false, 1) },
+  { key: 'papercrane',     name: 'Paper Crane',     eff: '-10K ICE',  icon: '🕊️', cls: 'melt',   col: '#4dff7a', pop: '-10,000',  run: () => squares(10000, true, 1) },
+  { key: 'festexplorer',   name: 'Fest Explorer',   eff: '+10K ICE',  icon: '🧊', cls: 'freeze', col: '#ff4d52', pop: '+10,000',  run: () => squares(10000, false, 1) },
   { key: 'handheart',      name: 'Hand Heart',      eff: '5s JAIL',   icon: '🫶', cls: 'jail',   col: '#ff7aa2', pop: 'JAILED!',  run: jail },
-  { key: 'corgi',          name: 'Corgi',           eff: '-50K ICE',  icon: '🐕', cls: 'melt',   col: '#ff8a3d', pop: '-50,000',  run: () => squares(50000, true, 3) },
-  { key: 'festenergy',     name: 'Fest Energy',     eff: '+50K ICE',  icon: '⛄', cls: 'freeze', col: '#6fd3ff', pop: '+50,000',  run: () => squares(50000, false, 3) },
+  { key: 'corgi',          name: 'Corgi',           eff: '-50K ICE',  icon: '🐕', cls: 'melt',   col: '#4dff7a', pop: '-50,000',  run: () => squares(50000, true, 3) },
+  { key: 'festenergy',     name: 'Fest Energy',     eff: '+50K ICE',  icon: '⛄', cls: 'freeze', col: '#ff4d52', pop: '+50,000',  run: () => squares(50000, false, 3) },
   { key: 'galaxy',         name: 'Galaxy',          eff: '60s → RESET', icon: '🌌', cls: 'galaxy', col: '#b48cff', pop: '60s TO RESET!', run: startGalaxy },
   { key: 'watermelonlove', name: 'Watermelon Love', eff: 'CANCEL 🌌', icon: '🍉', cls: 'save',   col: '#4be28a', pop: 'SAVED!',   run: cancelGalaxy },
-  { key: 'meteorshower',   name: 'Meteor Shower',   eff: '-500K ICE', icon: '☄️', cls: 'melt',   col: '#ff8a3d', pop: '-500,000', run: () => squares(500000, true, 8) },
-  { key: 'festshowtime',   name: 'Fest Showtime',   eff: '+500K ICE', icon: '❄️', cls: 'freeze', col: '#6fd3ff', pop: '+500,000', run: () => squares(500000, false, 8) },
+  { key: 'meteorshower',   name: 'Meteor Shower',   eff: '-500K ICE', icon: '☄️', cls: 'melt',   col: '#4dff7a', pop: '-500,000', run: () => squares(500000, true, 8) },
+  { key: 'festshowtime',   name: 'Fest Showtime',   eff: '+500K ICE', icon: '❄️', cls: 'freeze', col: '#ff4d52', pop: '+500,000', run: () => squares(500000, false, 8) },
 ];
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 function feed(text, cls) {
@@ -1406,7 +1412,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyQ' && !e.repeat) setAuto(!auto);
   if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
-  if (e.code === 'KeyV' && !e.repeat) { ROBOT = !ROBOT; fireLatch = ROBOT; P.pitch = ROBOT ? -.75 : -.4; camera.fov = viewCam.fov = ROBOT ? 64 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
+  if (e.code === 'KeyV' && !e.repeat) { ROBOT = !ROBOT; fireLatch = ROBOT; P.pitch = ROBOT ? -.55 : -.4; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
   if (e.code === 'Digit0' && !e.repeat) onFollow('Test');
   if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
@@ -1465,7 +1471,7 @@ function updateLevel(dt, target) {
     lv.t -= dt; fade.style.opacity = Math.max(0, lv.t) / .9; if (lv.t <= 0) { lv.state = 'play'; fade.style.opacity = 0; }
   }
 }
-[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 6, 8], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
+[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 3, 4], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
