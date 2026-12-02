@@ -166,8 +166,8 @@
 <div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · A auto-sweep · 1-9 test gifts · Esc frees mouse</div>
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
-  <p>Melt the ice with your blowtorch before the viewers freeze it back!</p>
-  <p>WASD to move · mouse to look · hold LEFT CLICK to fire (or press F to keep firing)</p>
+  <p>Drive your robot vacuum to melt the ice before the viewers freeze it back!</p>
+  <p>WASD to drive · mouse to turn the camera · F to stop/start cleaning · V to swap to the blowtorch</p>
   <div class="go">CLICK TO PLAY</div>
 </div>
 
@@ -728,7 +728,7 @@ function loadLevel(n) {
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
-  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = -.4; P.vx = P.vz = 0; P.y = 1.7;
+  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.75 : -.4; P.vx = P.vz = 0; P.y = 1.7;
   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
@@ -931,7 +931,70 @@ const glowCv = mkCanvas(64, 64); { const g = glowCv.getContext('2d'), gr = g.cre
 const tipGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false }));
 tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
-let wasFiring = false, puffT = 0, meltAcc = 0, meltT = 0, fireLatch = false, fireLevel = 0, jailT = 0, jailAnim = 0, jailShake = 0, recoil = 0;
+
+/* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
+let ROBOT = true;
+const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.7); robotG.add(robotInner); scene.add(robotG);
+const RB = { yaw: 0, spin: 0 };
+let sideBrush, heatDisc;
+{
+  const white = new THREE.MeshStandardMaterial({ color: 0xd9dee4, roughness: .28, metalness: .1, envMapIntensity: .6 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: .22, metalness: .45, envMapIntensity: 1.1 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xcdd2d8, roughness: .18, metalness: .95, envMapIntensity: 1.5 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); robotInner.add(m); return m; };
+  add(new THREE.CylinderGeometry(.35, .35, .02, 48), dark, 0, .01, 0);                                   // underside skirt
+  add(new THREE.CylinderGeometry(.36, .37, .1, 64), white, 0, .07, 0);                                   // body
+  add(new THREE.CylinderGeometry(.325, .35, .02, 64), white, 0, .13, 0);                                 // domed top plate
+  const ring = add(new THREE.TorusGeometry(.345, .005, 8, 64), new THREE.MeshStandardMaterial({ color: 0xaab0b6, roughness: .4 }), 0, .112, 0); ring.rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(.373, .373, .052, 40, 1, true, Math.PI - .95, 1.9), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .25, metalness: .4, side: THREE.DoubleSide }), 0, .068, 0);   // front bumper
+  add(new THREE.BoxGeometry(.17, .026, .03), dark, 0, .075, -.372);                                      // sensor window
+  add(new THREE.SphereGeometry(.011, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66e0ff, emissive: 0x2fb4ff, emissiveIntensity: .9 }), 0, .075, -.388);
+  add(new THREE.CylinderGeometry(.088, .095, .05, 40), white, 0, .165, -.09);                            // lidar turret
+  add(new THREE.CylinderGeometry(.058, .058, .012, 32), steel, 0, .196, -.09);                           // metal cap
+  add(new THREE.SphereGeometry(.012, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff9a3c, emissive: 0xff7a1a, emissiveIntensity: .8 }), 0, .146, -.21);   // orange dot
+  sideBrush = new THREE.Group(); sideBrush.position.set(-.23, .012, -.27); robotInner.add(sideBrush);
+  { const hub = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .02, 12), dark); sideBrush.add(hub);
+    for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.006, .006, .1), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xffa23c : 0x9aa0a6, roughness: .7 })); b.position.set(Math.sin(k * 1.571) * .05, 0, Math.cos(k * 1.571) * .05); b.rotation.y = k * 1.571; sideBrush.add(b); } }
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(.62, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .015; robotG.add(sh);
+  heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.7, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
+}
+function updateRobot(dt) {
+  const spd = Math.hypot(P.vx, P.vz);
+  if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 8); }
+  RB.spin += dt * (5 + fireLevel * 12);
+  // third-person camera orbiting the robot (mouse = orbit, like the reference video)
+  const e = clamp(-P.pitch, .45, 1.35), D = 4.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
+  camera.position.set(clamp(P.x + Math.sin(P.yaw) * dh, -HX + .4, HX - .4) + (Math.random() - .5) * sh, h + (Math.random() - .5) * sh, clamp(P.z + Math.cos(P.yaw) * dh, -HZ + .4, HZ - .4));
+  camera.lookAt(P.x, .35, P.z);
+  const fv = 64 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
+  camera.updateMatrixWorld(true);
+  // model
+  robotG.visible = true; torchG.visible = false; tipLight.intensity = 0;
+  robotG.position.set(P.x, Math.sin(performance.now() * .05) * .002 * fireLevel, P.z); robotG.rotation.set(-Math.min(spd / 9, 1) * .05, RB.yaw, 0, 'YXZ');
+  sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = fireLevel * (.3 + Math.random() * .08);
+  // it melts the patch right in front of it, exactly like the torch's flame did
+  const ax = P.x - Math.sin(RB.yaw) * .5, az = P.z - Math.cos(RB.yaw) * .5; aim.set(ax, .1, az);
+  let removed = 0;
+  if (fireLevel > .05) {
+    const rc = FLAME_R / CX, rz = FLAME_R / CZ, c0 = (ax + HX) / CX, r0 = (az + HZ) / CZ;
+    for (let r = Math.max(0, Math.floor(r0 - rz)); r <= Math.min(ROWS - 1, Math.ceil(r0 + rz)); r++)
+      for (let c = Math.max(0, Math.floor(c0 - rc)); c <= Math.min(COLS - 1, Math.ceil(c0 + rc)); c++) {
+        const d = Math.hypot((c - c0) * CX, (r - r0) * CZ) / FLAME_R; if (d > 1) continue;
+        const i = r * COLS + c; if (solid[i]) continue;
+        const fall = 1 - d; heat[i] = Math.max(heat[i], fall * fireLevel * .6); const v = ice[i]; if (v <= 0) continue;
+        setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
+      }
+    if (removed > .01) {
+      for (let k = 0, n = Math.min(5, Math.ceil(removed * .5)); k < n; k++) steamP.emit(ax + rnd(-.4, .4), .3, az + rnd(-.4, .4), rnd(-.15, .15), rnd(1.1, 2.2), rnd(-.15, .15), rnd(1.4, 2.4), .3, 1.4, .95, .97, 1, .82, .88, .94, .45, 0, .2);
+      dropsAt(ax, .3, az, 2, 2);
+      for (let k = 0; k < 2; k++) dropP.emit(ax + rnd(-.4, .4), .25, az + rnd(-.4, .4), rnd(-1.6, 1.6), rnd(2.2, 4), rnd(-1.6, 1.6), rnd(.5, .9), .1, .08, .85, .95, 1, .75, .9, 1, 1, 12, 0);
+    }
+    flameLight.position.set(ax, .7, az); flameLight.color.setHex(0xff8a3d); flameLight.intensity = fireLevel * .5;
+  } else flameLight.intensity = 0;
+  return removed;
+}
+
+let wasFiring = false, puffT = 0, meltAcc = 0, meltT = 0, fireLatch = true, fireLevel = 0, jailT = 0, jailAnim = 0, jailShake = 0, recoil = 0;
 const canFire = () => jailT <= 0 && started;
 const Z_NEG = new THREE.Vector3(0, 0, -1), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), nozzle = new THREE.Vector3(), aim = new THREE.Vector3(), fwd = new THREE.Vector3(), dirv = new THREE.Vector3();
 
@@ -946,7 +1009,7 @@ function updatePlayer(dt) {
       else { dx = Math.sign(d); sp = 8.5; }
     }
     if (sp) { P.x += dx * sp * dt; P.z += dz * sp * dt; let ty = Math.atan2(-dx, -dz), dy = ty - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.yaw += dy * Math.min(1, dt * 4); }
-    P.pitch = lerp(P.pitch, -.62, Math.min(1, dt * 3)); P.vx = dx * sp; P.vz = dz * sp;
+    P.pitch = lerp(P.pitch, ROBOT ? -1.0 : -.62, Math.min(1, dt * 3)); P.vx = dx * sp; P.vz = dz * sp;
   } else {
     const ix = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), iz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
     const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.5 : 4.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
@@ -963,7 +1026,7 @@ function updatePlayer(dt) {
   P.x = clamp(P.x, -HX + .6, HX - .6); P.z = clamp(P.z, -HZ + .6, HZ - .6);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
   P.y = lerp(P.y, auto ? AUTO_H : 1.7, Math.min(1, dt * 3));
-  if (spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
+  if (!ROBOT && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
 }
 let stepD = 0;
 
@@ -990,6 +1053,7 @@ function showPopNow(text, color, who) {
 function updateTorch(dt) {
   const wantFire = canFire() && (mouseDown || fireLatch || keys.has('Space') || auto);
   fireLevel += ((wantFire ? 1 : 0) - fireLevel) * Math.min(1, dt * 12);
+  robotG.visible = ROBOT; torchG.visible = !ROBOT; if (ROBOT) return updateRobot(dt);
   // camera
   const sh = shake * .06, cr = P.pitch + (Math.random() - .5) * sh + fireLevel * (Math.random() - .5) * .004;
   camera.position.set(P.x + (Math.random() - .5) * sh, P.y + Math.abs(Math.sin(P.bob)) * .05 + (Math.random() - .5) * sh, P.z);
@@ -1343,6 +1407,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyQ' && !e.repeat) setAuto(!auto);
   if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
+  if (e.code === 'KeyV' && !e.repeat) { ROBOT = !ROBOT; fireLatch = ROBOT; P.pitch = ROBOT ? -.75 : -.4; camera.fov = viewCam.fov = ROBOT ? 64 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
   if (e.code === 'Digit0' && !e.repeat) onFollow('Test');
   if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
@@ -1405,7 +1470,8 @@ function updateLevel(dt, target) {
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-$('keys').textContent = 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · 1-9 test gifts · M mute · Esc frees mouse';
+function hintText() { return ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
+$('keys').textContent = hintText();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateJail(dt); updatePlayer(dt);
@@ -1434,11 +1500,11 @@ function frame(now) {
   prevTarget = target; lv.upT = Math.max(0, lv.upT - dt); lv.downT = Math.max(0, lv.downT - dt);
   const cn = $('count'); cn.textContent = fmt(shown); cn.className = lv.upT > 0 ? 'up' : lv.downT > 0 ? 'down' : ''; cn.style.transform = lv.downT > 0 ? 'scale(1.05)' : 'scale(1)';
   $('bar').style.transform = `scaleX(${Math.max(0, total / TOTAL0)})`;
-  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); 
+  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); $('cross').style.display = ROBOT ? 'none' : ''; 
   updateLevel(dt, target); runPopQ(dt);
 
   renderer.clear(); renderer.render(scene, camera);
-  renderer.clearDepth(); renderer.render(viewScene, viewCam);
+  if (!ROBOT) { renderer.clearDepth(); renderer.render(viewScene, viewCam); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
