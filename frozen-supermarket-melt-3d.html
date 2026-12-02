@@ -768,7 +768,7 @@ function updateIceTextures(dt) {
     if (v > .03) {
       const t = tex[i], c = i % COLS, r = (i / COLS) | 0; let rim = 0;
       if (c > 0 && ice[i - 1] < .03 && !solid[i - 1]) rim = 1; else if (c < COLS - 1 && ice[i + 1] < .03 && !solid[i + 1]) rim = 1; else if (r > 0 && ice[i - COLS] < .03 && !solid[i - COLS]) rim = 1; else if (r < ROWS - 1 && ice[i + COLS] < .03 && !solid[i + COLS]) rim = 1;
-      a[o] = 105 + 110 * t + rim * 90; a[o + 1] = 195 + 55 * t + rim * 40; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * (.26 + .16 * Math.min(v / ICE_T0, 1.5) + .2 * t + rim * .35);
+      a[o] = 30 + 90 * t + rim * 90; a[o + 1] = 130 + 80 * t + rim * 60; a[o + 2] = 232 + 20 * t; a[o + 3] = 255 * (.38 + .12 * Math.min(v / ICE_T0, 3) + .18 * t + rim * .3);
       b[o] = b[o + 1] = b[o + 2] = 255 * Math.min(v / ICE_T0, 3) / 3;
     } else { a[o] = 70; a[o + 1] = 125; a[o + 2] = 170; a[o + 3] = w * 90; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
@@ -777,9 +777,8 @@ function updateIceTextures(dt) {
   cCx.putImageData(iC, 0, 0); cHx.putImageData(iH, 0, 0); cTx.putImageData(iT, 0, 0);
   colorTex.needsUpdate = heightTex.needsUpdate = heatTex.needsUpdate = true;
 }
-const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D, COLS - 1, ROWS - 1), new THREE.MeshPhysicalMaterial({
+const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshPhysicalMaterial({
   map: colorTex, color: 0xffffff, transparent: true, alphaTest: .02, roughness: .12, metalness: .0, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: .3,
-  bumpMap: heightTex, bumpScale: 15, displacementMap: heightTex, displacementScale: ICE_H * 3,
   emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
 iceMesh.material.onBeforeCompile = sh => {
   sh.uniforms.detailTex = { value: ICE_DETAIL };
@@ -934,7 +933,7 @@ tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
 /* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
 let ROBOT = true;
-const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.7); robotG.add(robotInner); scene.add(robotG);
+const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.3); robotG.add(robotInner); scene.add(robotG);
 const RB = { yaw: 0, spin: 0 };
 let sideBrush, heatDisc;
 {
@@ -955,15 +954,15 @@ let sideBrush, heatDisc;
   sideBrush = new THREE.Group(); sideBrush.position.set(-.23, .012, -.27); robotInner.add(sideBrush);
   { const hub = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .02, 12), dark); sideBrush.add(hub);
     for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.006, .006, .1), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xffa23c : 0x9aa0a6, roughness: .7 })); b.position.set(Math.sin(k * 1.571) * .05, 0, Math.cos(k * 1.571) * .05); b.rotation.y = k * 1.571; sideBrush.add(b); } }
-  const sh = new THREE.Mesh(new THREE.CircleGeometry(.62, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .015; robotG.add(sh);
-  heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.7, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(.5, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .015; robotG.add(sh);
+  heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.56, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
 }
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
   if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 8); }
   RB.spin += dt * (5 + fireLevel * 12);
   // third-person camera orbiting the robot (mouse = orbit, like the reference video)
-  const e = clamp(-P.pitch, .45, 1.35), D = 4.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
+  const e = clamp(-P.pitch, .45, 1.35), D = 3.8, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
   camera.position.set(clamp(P.x + Math.sin(P.yaw) * dh, -HX + .4, HX - .4) + (Math.random() - .5) * sh, h + (Math.random() - .5) * sh, clamp(P.z + Math.cos(P.yaw) * dh, -HZ + .4, HZ - .4));
   camera.lookAt(P.x, .35, P.z);
   const fv = 64 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
@@ -973,7 +972,7 @@ function updateRobot(dt) {
   robotG.position.set(P.x, Math.sin(performance.now() * .05) * .002 * fireLevel, P.z); robotG.rotation.set(-Math.min(spd / 9, 1) * .05, RB.yaw, 0, 'YXZ');
   sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = fireLevel * (.3 + Math.random() * .08);
   // it melts the patch right in front of it, exactly like the torch's flame did
-  const ax = P.x - Math.sin(RB.yaw) * .5, az = P.z - Math.cos(RB.yaw) * .5; aim.set(ax, .1, az);
+  const ax = P.x - Math.sin(RB.yaw) * .4, az = P.z - Math.cos(RB.yaw) * .4; aim.set(ax, .1, az);
   let removed = 0;
   if (fireLevel > .05) {
     const rc = FLAME_R / CX, rz = FLAME_R / CZ, c0 = (ax + HX) / CX, r0 = (az + HZ) / CZ;
@@ -1016,14 +1015,14 @@ function updatePlayer(dt) {
     const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * 10);
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
-      const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = .42;
+      const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : .42;
       if (d2 < r * r) {
         if (d2 > 1e-6) { const d = Math.sqrt(d2); P.x = cx + dx / d * r; P.z = cz + dz / d * r; }
         else { const ex = Math.min(P.x - o.x0, o.x1 - P.x), ez = Math.min(P.z - o.z0, o.z1 - P.z); if (ex < ez) P.x += (P.x - o.x0 < o.x1 - P.x ? -1 : 1) * (ex + r); else P.z += (P.z - o.z0 < o.z1 - P.z ? -1 : 1) * (ez + r); }
       }
     }
   }
-  P.x = clamp(P.x, -HX + .6, HX - .6); P.z = clamp(P.z, -HZ + .6, HZ - .6);
+  const wm = ROBOT ? .32 : .6; P.x = clamp(P.x, -HX + wm, HX - wm); P.z = clamp(P.z, -HZ + wm, HZ - wm);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
   P.y = lerp(P.y, auto ? AUTO_H : 1.7, Math.min(1, dt * 3));
   if (!ROBOT && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
