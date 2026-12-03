@@ -964,7 +964,7 @@ let sideBrush, heatDisc;
 
 
 /* ---------- the push broom (first-person, like the new video): clears a sharp-edged strip as wide as its head ---------- */
-const BROOM_W = 1.15, BROOM_D = .56;
+const BROOM_W = 1.3, BASE_W = 1.6, BROOM_D = .56;
 const broomG = new THREE.Group(); scene.add(broomG);
 let handleLo, handleGrip;
 {
@@ -975,25 +975,25 @@ let handleLo, handleGrip;
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); broomG.add(m); return m; };
   add(new THREE.BoxGeometry(BROOM_W, .09, .17), teal, 0, .1, .02);                     // head
   add(new THREE.BoxGeometry(BROOM_W + .02, .025, .15), dteal, 0, .152, .02);             // top plate
-  add(new THREE.BoxGeometry(BROOM_W, .04, .2), rubber, 0, .035, .0);                     // rubber base
+  add(new THREE.BoxGeometry(BASE_W, .05, .24), rubber, 0, .04, .0);                     // rubber base
   for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.36 + k * .24, .168, .02);   // ribs
   add(new THREE.BoxGeometry(.1, .06, .1), dteal, 0, .19, .02);                           // handle bracket
   const hj = add(new THREE.SphereGeometry(.035, 12, 8), dteal, 0, .23, .02);
-  for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BROOM_W / 2 + .04 + k * (BROOM_W - .08) / 29, .05, -.135 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
+  for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BASE_W / 2 + .04 + k * (BASE_W - .08) / 29, .055, -.155 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(BROOM_W + .1, .5), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .12, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, .012, 0); broomG.add(sh);
   const lo = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, 1, 12), new THREE.MeshStandardMaterial({ color: 0xc8cdd2, metalness: .9, roughness: .3 })); scene.add(lo); handleLo = lo;
   const gr = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 14), new THREE.MeshStandardMaterial({ color: 0x137a63, roughness: .6 })); scene.add(gr); handleGrip = gr;
 }
 const _up = new THREE.Vector3(0, 1, 0), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hM = new THREE.Vector3(), _hD = new THREE.Vector3();
 function setCyl(m, a, b) { _hD.copy(b).sub(a); const len = _hD.length(); m.position.copy(a).addScaledVector(_hD, .5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(_up, _hD.normalize()); }
-const bLast = { x: null, z: null }, bSw = { lag: 0, vel: 0, yaw: null, tilt: 0, fov: 70 };
+const bLast = { x: null, z: null }, bSw = { lag: 0, vel: 0, yaw: null, tilt: 0, fov: 76 };
 function updateBroom(dt) {
   // first-person camera: low and tilted down, like the video
   const bob = 0;
   camera.position.set(P.x, P.y, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   camera.updateMatrixWorld(true);
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = 2.3;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = 2.1;
   const cx = P.x + fx * reach, cz = P.z + fz * reach;                      // centre of the broom head on the floor
   broomG.visible = true; robotG.visible = false; torchG.visible = false; tipLight.intensity = 0; handleLo.visible = handleGrip.visible = true;
   if (bSw.yaw === null) bSw.yaw = P.yaw;
@@ -1003,14 +1003,14 @@ function updateBroom(dt) {
   bSw.tilt += (tiltT - bSw.tilt) * Math.min(1, dt * 8);
   const bya = P.yaw + bSw.lag, bfx = -Math.sin(bya), bfz = -Math.cos(bya), brx = Math.cos(bya), brz = -Math.sin(bya);
   broomG.position.set(cx, 0, cz); broomG.rotation.set(-bSw.tilt, bya, 0, 'YXZ');
-  const fvT = 70 + Math.min(2.5, spdB * .45); bSw.fov += (fvT - bSw.fov) * Math.min(1, dt * 5);
+  const fvT = 76 + Math.min(2.5, spdB * .45); bSw.fov += (fvT - bSw.fov) * Math.min(1, dt * 5);
   if (Math.abs(camera.fov - bSw.fov) > .02) { camera.fov = viewCam.fov = bSw.fov; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
   _hA.set(cx - fx * 0.0, .24, cz - fz * 0.0); _hA.set(cx, .24, cz + 0);    // joint on top of the head
   _hB.set(.4, -.5, -.35); camera.localToWorld(_hB);                         // the hand, low right of the screen
   _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
   aim.set(cx, .1, cz);
   // clear the strip under the head: sharp edges, as wide as the head
-  let removed = 0; const hw = BROOM_W / 2, FRONT = .15, BACK = -.14, ext = hw + .5;
+  let removed = 0; const hw = BASE_W / 2, FRONT = .17, BACK = -.14, ext = hw + .5;
   if (fireLevel > .05) {
     if (bLast.x === null || Math.hypot(cx - bLast.x, cz - bLast.z) > 8) { bLast.x = cx; bLast.z = cz; }
     const steps = Math.max(1, Math.ceil(Math.hypot(cx - bLast.x, cz - bLast.z) / .1));
