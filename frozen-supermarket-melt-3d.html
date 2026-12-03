@@ -774,19 +774,17 @@ function updateIceTextures(dt) {
     if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
     const v = ice[i], w = wet[i], ht = heat[i];
     if (v > .004) {
-      const t = tex[i], vn = v / ICE_T0;   // looks identical however much ice is piled on
-      a[o] = 28 + 70 * t; a[o + 1] = 118 + 80 * t; a[o + 2] = 238 + 17 * t; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
+      const vn = v / ICE_T0;   // one flat colour, identical however much ice is piled on
+      a[o] = 34; a[o + 1] = 124; a[o + 2] = 236; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
       b[o] = b[o + 1] = b[o + 2] = 0;
-    } else { a[o] = 40; a[o + 1] = 130; a[o + 2] = 238; a[o + 3] = 0; b[o] = b[o + 1] = b[o + 2] = 0; }
+    } else { a[o] = 34; a[o + 1] = 124; a[o + 2] = 236; a[o + 3] = 0; b[o] = b[o + 1] = b[o + 2] = 0; }
     b[o + 3] = 255;
     h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
   }
   cCx.putImageData(iC, 0, 0); cHx.putImageData(iH, 0, 0); cTx.putImageData(iT, 0, 0);
   colorTex.needsUpdate = heightTex.needsUpdate = heatTex.needsUpdate = true;
 }
-const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshPhysicalMaterial({
-  map: colorTex, color: 0xffffff, transparent: true, alphaTest: .02, roughness: .12, metalness: .0, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: .3,
-  emissive: 0xffffff, emissiveMap: heatTex, emissiveIntensity: .3 }));
+const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: colorTex, transparent: true, alphaTest: .02, fog: false }));   // flat, unlit, simple
 const BICUBIC_GLSL = `
 vec4 cubicW(float v) { vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v; vec4 s = n * n * n; float x = s.x; float y = s.y - 4.0 * s.x; float z = s.z - 4.0 * s.y + 6.0 * s.x; float w = 6.0 - x - y - z; return vec4(x, y, z, w) * (1.0 / 6.0); }
 float bicubicA(sampler2D smp, vec2 uv) {
@@ -799,11 +797,9 @@ float bicubicA(sampler2D smp, vec2 uv) {
   return mix(mix(a3, a2, sx), mix(a1, a0, sx), sy);
 }`;
 iceMesh.material.onBeforeCompile = sh => {
-  sh.uniforms.detailTex = { value: ICE_DETAIL };
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D detailTex;\n' + BICUBIC_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\n float d1 = texture2D(detailTex, vWP.xz * .5).r; float d2 = texture2D(detailTex, vWP.xz * 1.9 + .37).g;\n diffuseColor.rgb *= mix(.84, 1.1, d1); float cov = bicubicA(map, vUv); diffuseColor.a = smoothstep(.44, .56, cov) * mix(.74, .88, d2);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BICUBIC_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\n float cov = bicubicA(map, vUv); diffuseColor.a = smoothstep(.46, .54, cov) * .82;');
 };
-iceMesh.material.customProgramCacheKey = () => 'iceDetail';
+iceMesh.material.customProgramCacheKey = () => 'iceFlat';
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
 const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, opacity: .3, depthWrite: false }));
 heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
@@ -1003,7 +999,7 @@ const _up = new THREE.Vector3(0, 1, 0), _hA = new THREE.Vector3(), _hB = new THR
 function setCyl(m, a, b) { _hD.copy(b).sub(a); const len = _hD.length(); m.position.copy(a).addScaledVector(_hD, .5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(_up, _hD.normalize()); }
 function updateBroom(dt) {
   // first-person camera: low and tilted down, like the video
-  const sh = shake * .06, bob = Math.abs(Math.sin(P.bob)) * .025;
+  const sh = shake * .06, bob = 0;
   camera.position.set(P.x + (Math.random() - .5) * sh, P.y + bob + (Math.random() - .5) * sh, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   const fv = 70 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
@@ -1282,8 +1278,8 @@ function squarePatch(cx, cz, amt, melt) {     // returns { left: amount that did
     let acc = 0, h = 0;
     for (; h <= HMAX; h++) {
       const ring = ringCells(c0, r0, h); let s = 0; for (const i of ring) s += ice[i];
-      if (acc + s >= need) { const f = s > 0 ? (need - acc) / s : 0; for (const i of ring) { setIce(i, ice[i] * (1 - f)); wet[i] = 1; heat[i] = 1; } acc = need; break; }
-      for (const i of ring) { setIce(i, 0); wet[i] = 1; heat[i] = 1; } acc += s;
+      if (acc + s >= need) { const f = s > 0 ? (need - acc) / s : 0; for (const i of ring) { setIce(i, ice[i] * (1 - f)); wet[i] = 1; } acc = need; break; }
+      for (const i of ring) { setIce(i, 0); wet[i] = 1; } acc += s;
     }
     return { left: Math.max(0, (need - acc) * UNIT), half: Math.min(h, HMAX) };
   }
@@ -1299,10 +1295,7 @@ function squarePatch(cx, cz, amt, melt) {     // returns { left: amount that did
 }
 const sqPool = [];
 for (let i = 0; i < 32; i++) { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; scene.add(m); sqPool.push({ m, t: 0, on: false }); }
-function squareFx(x, z, half, melt) {
-  const side = (2 * half + 1) * CX, s = sqPool.find(q => !q.on) || sqPool[0]; s.on = true; s.t = 0; s.m.position.set(x, .38, z); s.m.scale.set(side, 1, side); s.m.material.color.set(melt ? 0xffa050 : 0xbfeaff); s.m.visible = true;
-  if (melt) { fireAt(x, .4, z, 8, 3, .5); steamAt(x, .3, z, 6, Math.min(2, side * .3)); } else frostAt(x, .4, z, 12, 3);
-}
+function squareFx() { /* no effects: the square just appears / disappears, like the video */ }
 function squares(total, melt, parts) {       // apply a gift / follow right now, as `parts` squares around the player
   total = clampAmt(total, melt); if (total <= 0) { feed('Nothing to ' + (melt ? 'melt' : 'freeze') + '!', melt ? 'melt' : 'freeze'); return; }
   const centers = [];
