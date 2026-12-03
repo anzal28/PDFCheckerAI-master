@@ -77,8 +77,8 @@
     text-shadow:0 0 20px #000,0 4px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #pop{left:50%;top:210px;transform:translateX(-50%);font-size:34px;font-weight:900;white-space:nowrap;opacity:0;
     text-shadow:0 0 16px #000,0 3px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
-  #pop.go{animation:popUnder 1.3s ease-out}
-  @keyframes popUnder{0%{opacity:0;transform:translateX(-50%) scale(.6)}12%{opacity:1;transform:translateX(-50%) scale(1.15)}22%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1)}}
+  #pop.go{animation:popUnder 4.6s ease-out}
+  @keyframes popUnder{0%{opacity:0;transform:translateX(-50%) scale(.6)}4%{opacity:1;transform:translateX(-50%) scale(1.15)}8%{transform:translateX(-50%) scale(1)}86%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1)}}
   @keyframes pop{0%{opacity:0;transform:translateX(-50%) scale(.5)}15%{opacity:1;transform:translateX(-50%) scale(1.25)}30%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-30px) scale(1)}}
   #jailTxt{left:50%;top:55%;transform:translateX(-50%);font-size:40px;font-weight:900;color:#ff7aa2;display:none;text-shadow:0 0 18px #000,0 3px 0 #000;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #keys{left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:999px;color:#cfe3ff;white-space:nowrap}
@@ -173,8 +173,8 @@
 <div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · A auto-sweep · 1-9 test gifts · Esc frees mouse</div>
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
-  <p>Drive your robot vacuum to melt the ice before the viewers freeze it back!</p>
-  <p>WASD to drive · mouse to turn the camera · F to stop/start cleaning · V to swap to the blowtorch</p>
+  <p>Sweep the ice away with your broom before the viewers freeze it back!</p>
+  <p>WASD to move · mouse to look · F to stop/start sweeping · V to swap tool</p>
   <div class="go">CLICK TO PLAY</div>
 </div>
 
@@ -736,7 +736,7 @@ function loadLevel(n) {
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
-  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.55 : -.4; P.vx = P.vz = 0; P.y = 1.7;
+  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = modePitch(); P.vx = P.vz = 0; P.y = BROOM ? 1.35 : 1.7;
   RB.yaw = P.yaw; camOff = 0; camS.on = false;   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
@@ -950,7 +950,7 @@ tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
 
 /* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
-let ROBOT = true, camOff = 0, lastMouse = 0;
+let ROBOT = false, BROOM = true, camOff = 0, lastMouse = 0;
 const camS = { on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0 };
 const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.3); robotG.add(robotInner); scene.add(robotG);
 const RB = { yaw: 0, spin: 0 };
@@ -977,6 +977,64 @@ let sideBrush, heatDisc;
   heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.56, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
 }
 
+
+/* ---------- the push broom (first-person, like the new video): clears a sharp-edged strip as wide as its head ---------- */
+const BROOM_W = 1.1, BROOM_D = .56;
+const broomG = new THREE.Group(); scene.add(broomG);
+let handleLo, handleGrip;
+{
+  const teal = new THREE.MeshStandardMaterial({ color: 0x1fa88f, roughness: .45, metalness: .25, envMapIntensity: .9 });
+  const dteal = new THREE.MeshStandardMaterial({ color: 0x0d6a5b, roughness: .5, metalness: .3 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1e21, roughness: .8 });
+  const fluff = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); broomG.add(m); return m; };
+  add(new THREE.BoxGeometry(BROOM_W, .09, .17), teal, 0, .1, .02);                     // head
+  add(new THREE.BoxGeometry(BROOM_W + .02, .025, .15), dteal, 0, .152, .02);             // top plate
+  add(new THREE.BoxGeometry(BROOM_W, .04, .2), rubber, 0, .035, .0);                     // rubber base
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.36 + k * .24, .168, .02);   // ribs
+  add(new THREE.BoxGeometry(.1, .06, .1), dteal, 0, .19, .02);                           // handle bracket
+  const hj = add(new THREE.SphereGeometry(.035, 12, 8), dteal, 0, .23, .02);
+  for (let k = 0; k < 22; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BROOM_W / 2 + .05 + k * (BROOM_W - .1) / 21, .045, -.13 - Math.random() * .03); f.scale.set(.1, .07 + Math.random() * .03, .09); }   // white bristles along the front edge
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(BROOM_W + .1, .5), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .12, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, .012, 0); broomG.add(sh);
+  const lo = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, 1, 12), new THREE.MeshStandardMaterial({ color: 0xc8cdd2, metalness: .9, roughness: .3 })); scene.add(lo); handleLo = lo;
+  const gr = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 14), new THREE.MeshStandardMaterial({ color: 0x137a63, roughness: .6 })); scene.add(gr); handleGrip = gr;
+}
+const _up = new THREE.Vector3(0, 1, 0), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hM = new THREE.Vector3(), _hD = new THREE.Vector3();
+function setCyl(m, a, b) { _hD.copy(b).sub(a); const len = _hD.length(); m.position.copy(a).addScaledVector(_hD, .5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(_up, _hD.normalize()); }
+function updateBroom(dt) {
+  // first-person camera: low and tilted down, like the video
+  const sh = shake * .06, bob = Math.abs(Math.sin(P.bob)) * .025;
+  camera.position.set(P.x + (Math.random() - .5) * sh, P.y + bob + (Math.random() - .5) * sh, P.z);
+  camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  const fv = 70 + Math.min(shake, 1) * 2; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
+  camera.updateMatrixWorld(true);
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = clamp(P.y * 1.4, 1.9, 4.8);
+  const cx = P.x + fx * reach, cz = P.z + fz * reach;                      // centre of the broom head on the floor
+  broomG.visible = true; robotG.visible = false; torchG.visible = false; tipLight.intensity = 0; handleLo.visible = handleGrip.visible = true;
+  broomG.position.set(cx, 0, cz); broomG.rotation.set(0, P.yaw, 0);
+  _hA.set(cx - fx * 0.0, .24, cz - fz * 0.0); _hA.set(cx, .24, cz + 0);    // joint on top of the head
+  _hB.set(.4, -.5, -.35); camera.localToWorld(_hB);                         // the hand, low right of the screen
+  _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
+  aim.set(cx, .1, cz);
+  // clear the strip under the head: sharp edges, as wide as the head
+  let removed = 0; const hw = BROOM_W / 2, hd = BROOM_D / 2, ext = hw + hd + .1;
+  const c0 = Math.max(0, Math.floor((cx - ext + HX) / CX)), c1 = Math.min(COLS - 1, Math.ceil((cx + ext + HX) / CX)), r0 = Math.max(0, Math.floor((cz - ext + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.ceil((cz + ext + HZ) / CZ));
+  if (fireLevel > .05) {
+    const base = MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * dt * fireLevel;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const dx = -HX + (c + .5) * CX - cx, dz = -HZ + (r + .5) * CZ - cz, lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;
+      if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
+      const i = r * COLS + c; if (solid[i]) continue; const v = ice[i]; if (v <= 0) continue;
+      const extra = v > ICE_T0 ? (v - ICE_T0) * Math.min(1, dt * 40) * fireLevel : 0;
+      setIce(i, v - base - extra); removed += v - ice[i]; wet[i] = 1;
+    }
+    // white dust puffs around the front edge while sweeping
+    const spd = Math.hypot(P.vx, P.vz);
+    if (removed > .01 || spd > .5) for (let k = 0; k < 2; k++) if (Math.random() < .5) { const lx = rnd(-hw, hw), lz = rnd(-.2, .1); steamP.emit(cx + rx * lx + fx * lz, .1, cz + rz * lx + fz * lz, rnd(-.25, .25) + fx * .3, rnd(.1, .5), rnd(-.25, .25) + fz * .3, rnd(1.2, 2.2), .16, .3, 1, 1, 1, .95, .95, .95, .9, 0, 1.8); }
+  }
+  flameLight.intensity = 0;
+  return removed;
+}
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
   if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
@@ -1046,8 +1104,8 @@ function updatePlayer(dt) {
   }
   const wm = ROBOT ? .32 : .6; P.x = clamp(P.x, -HX + wm, HX - wm); P.z = clamp(P.z, -HZ + wm, HZ - wm);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
-  P.y = lerp(P.y, auto ? AUTO_H : 1.7, Math.min(1, dt * 3));
-  if (!ROBOT && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
+  P.y = lerp(P.y, auto ? AUTO_H : (BROOM ? 1.35 : 1.7), Math.min(1, dt * 3));
+  if (!ROBOT && !BROOM && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
 }
 let stepD = 0;
 
@@ -1064,7 +1122,7 @@ function floatText(txt, x, y, color) {
 }
 const popQ = []; let popT = 0;
 function showPop(text, color, who) { popQ.push([text, color, who]); if (popQ.length > 40) popQ.shift(); }
-function runPopQ(dt) { popT -= dt; if (popT <= 0 && popQ.length) { const [a, b, c] = popQ.shift(); showPopNow(a, b, c); popT = popQ.length > 6 ? .25 : popQ.length > 2 ? .45 : .8; } }
+function runPopQ(dt) { popT -= dt; if (popT <= 0 && popQ.length) { const [a, b, c] = popQ.shift(); showPopNow(a, b, c); popT = popQ.length > 6 ? .25 : popQ.length > 2 ? .45 : 1.0; } }
 function showPopNow(text, color, who) {
   const pop = $('pop'); pop.textContent = ''; const a = document.createElement('div'); a.textContent = text; pop.appendChild(a);
   if (who) { const w = document.createElement('div'); w.className = 'who'; w.textContent = String(who).toUpperCase().slice(0, 18); w.style.textShadow = outlineShadow(2, '#000', 2); pop.appendChild(w); }
@@ -1074,7 +1132,8 @@ function showPopNow(text, color, who) {
 function updateTorch(dt) {
   const wantFire = canFire() && (mouseDown || fireLatch || keys.has('Space') || auto);
   fireLevel += ((wantFire ? 1 : 0) - fireLevel) * Math.min(1, dt * 12);
-  robotG.visible = ROBOT; torchG.visible = !ROBOT; if (ROBOT) return updateRobot(dt);
+  robotG.visible = ROBOT; torchG.visible = !ROBOT && !BROOM; broomG.visible = BROOM; handleLo.visible = handleGrip.visible = BROOM;
+  if (ROBOT) return updateRobot(dt); if (BROOM) return updateBroom(dt);
   // camera
   const sh = shake * .06, cr = P.pitch + (Math.random() - .5) * sh + fireLevel * (Math.random() - .5) * .004;
   camera.position.set(P.x + (Math.random() - .5) * sh, P.y + Math.abs(Math.sin(P.bob)) * .05 + (Math.random() - .5) * sh, P.z);
@@ -1434,7 +1493,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyQ' && !e.repeat) setAuto(!auto);
   if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
-  if (e.code === 'KeyV' && !e.repeat) { ROBOT = !ROBOT; fireLatch = ROBOT; P.pitch = ROBOT ? -.55 : -.4; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
+  if (e.code === 'KeyV' && !e.repeat) { const m = BROOM ? 'robot' : ROBOT ? 'torch' : 'broom'; ROBOT = m === 'robot'; BROOM = m === 'broom'; fireLatch = ROBOT || BROOM; P.pitch = modePitch(); camS.on = false; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
   if (e.code === 'Digit0' && !e.repeat) onFollow('Test');
   if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
@@ -1497,7 +1556,8 @@ function updateLevel(dt, target) {
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-function hintText() { return ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
+function modePitch() { return ROBOT ? -.55 : BROOM ? -.42 : -.4; }
+function hintText() { return BROOM ? 'WASD move · Mouse looks · F stop/start sweeping · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -1516,9 +1576,9 @@ function frame(now) {
 
   // audio levels + crackle
   if (AC) {
-    const t = AC.currentTime; const snd = ROBOT ? 0 : 1;   // the robot is silent: no wind / hum, no pick-up crackle
+    const t = AC.currentTime; const snd = (ROBOT || BROOM) ? 0 : 1;   // the broom and robot are silent: no wind / hum, no pick-up crackle
     flameG.gain.setTargetAtTime(fireLevel * .15 * snd, t, .06); rumbleG.gain.setTargetAtTime(fireLevel * .35 * snd, t, .08); hissG.gain.setTargetAtTime(Math.min(.22, removed * .02) * snd, t, .05);
-    crackT -= dt; if (!ROBOT && removed > .2 && crackT <= 0) { sfx.crackle(); crackT = rnd(.04, .14); }
+    crackT -= dt; if (!ROBOT && !BROOM && removed > .2 && crackT <= 0) { sfx.crackle(); crackT = rnd(.04, .14); }
   }
   // HUD
   const target = iceLeft(); shown += (target - shown) * Math.min(1, dt * 22); if (Math.abs(shown - target) < 1) shown = target;
@@ -1528,11 +1588,11 @@ function frame(now) {
   prevTarget = target; lv.upT = Math.max(0, lv.upT - dt); lv.downT = Math.max(0, lv.downT - dt);
   const cn = $('count'); cn.textContent = fmt(shown); cn.className = lv.upT > 0 ? 'up' : lv.downT > 0 ? 'down' : ''; cn.style.transform = lv.downT > 0 ? 'scale(1.05)' : 'scale(1)';
   $('bar').style.transform = `scaleX(${Math.max(0, total / TOTAL0)})`;
-  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); $('cross').style.display = ROBOT ? 'none' : ''; 
+  $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); $('cross').style.display = (ROBOT || BROOM) ? 'none' : ''; 
   updateLevel(dt, target); runPopQ(dt);
 
   renderer.clear(); renderer.render(scene, camera);
-  if (!ROBOT) { renderer.clearDepth(); renderer.render(viewScene, viewCam); }
+  if (!ROBOT && !BROOM) { renderer.clearDepth(); renderer.render(viewScene, viewCam); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
