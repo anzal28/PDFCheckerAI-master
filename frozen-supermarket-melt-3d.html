@@ -975,11 +975,11 @@ let handleLo, handleGrip;
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); broomG.add(m); return m; };
   add(new THREE.BoxGeometry(BROOM_W, .09, .17), teal, 0, .1, .02);                     // head
   add(new THREE.BoxGeometry(BROOM_W + .02, .025, .15), dteal, 0, .152, .02);             // top plate
-  add(new THREE.BoxGeometry(BASE_W, .05, .24), rubber, 0, .04, .0);                     // rubber base
+  add(new THREE.BoxGeometry(BASE_W, .05, .4), rubber, 0, .04, -.08);   // base reaches out past the head at the front                     // rubber base
   for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.36 + k * .24, .168, .02);   // ribs
   add(new THREE.BoxGeometry(.1, .06, .1), dteal, 0, .19, .02);                           // handle bracket
   const hj = add(new THREE.SphereGeometry(.035, 12, 8), dteal, 0, .23, .02);
-  for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BASE_W / 2 + .04 + k * (BASE_W - .08) / 29, .055, -.155 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
+  for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BASE_W / 2 + .04 + k * (BASE_W - .08) / 29, .055, -.285 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(BROOM_W + .1, .5), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .12, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, .012, 0); broomG.add(sh);
   const lo = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, 1, 12), new THREE.MeshStandardMaterial({ color: 0xc8cdd2, metalness: .9, roughness: .3 })); scene.add(lo); handleLo = lo;
   const gr = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 14), new THREE.MeshStandardMaterial({ color: 0x137a63, roughness: .6 })); scene.add(gr); handleGrip = gr;
@@ -1010,7 +1010,7 @@ function updateBroom(dt) {
   _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
   aim.set(cx, .1, cz);
   // clear the strip under the head: sharp edges, as wide as the head
-  let removed = 0; const hw = BASE_W / 2, FRONT = .17, BACK = -.14, ext = hw + .5;
+  let removed = 0; const hw = BASE_W / 2, FRONT = .3, BACK = -.14, ext = hw + .5;
   if (fireLevel > .05) {
     if (bLast.x === null || Math.hypot(cx - bLast.x, cz - bLast.z) > 8) { bLast.x = cx; bLast.z = cz; }
     const steps = Math.max(1, Math.ceil(Math.hypot(cx - bLast.x, cz - bLast.z) / .1));
