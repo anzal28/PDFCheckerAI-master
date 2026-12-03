@@ -758,7 +758,8 @@ function initIce() {
   let cells = 0; for (let i = 0; i < N; i++) if (!solid[i]) { cells++; ice[i] = ICE_T0; }
   TOTAL0 = cells; UNIT = MAX_ICE / TOTAL0; total = cells * ICE_T0;     // 1 thickness unit across the floor = 1,000,000 ice
 }
-function setIce(i, v) { if (v < .03) v = 0; if (v > ICE_CAP) v = ICE_CAP; total += v - ice[i]; ice[i] = v; }
+let iceDirty = true;
+function setIce(i, v) { iceDirty = true; if (v < .03) v = 0; if (v > ICE_CAP) v = ICE_CAP; total += v - ice[i]; ice[i] = v; }
 const iceLeft = () => total <= .0005 ? 0 : Math.max(1, Math.round(total * UNIT));
 const cellIdx = (x, z) => { const c = Math.floor((x + HX) / CX), r = Math.floor((z + HZ) / CZ); return (c < 0 || r < 0 || c >= COLS || r >= ROWS) ? -1 : r * COLS + c; };
 
@@ -767,22 +768,10 @@ const cCx = cC.getContext('2d'), cHx = cH.getContext('2d'), cTx = cT.getContext(
 const iC = cCx.createImageData(COLS, ROWS), iH = cHx.createImageData(COLS, ROWS), iT = cTx.createImageData(COLS, ROWS);
 const mkTex = c => { const t = new THREE.CanvasTexture(c); t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
 const colorTex = mkTex(cC), heightTex = mkTex(cH), heatTex = mkTex(cT);
-function updateIceTextures(dt) {
-  const a = iC.data, b = iH.data, h = iT.data;
-  for (let i = 0, o = 0; i < N; i++, o += 4) {
-    if (wet[i] > 0) wet[i] = Math.max(0, wet[i] - dt * .1);
-    if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - dt * 1.5);
-    const v = ice[i], w = wet[i], ht = heat[i];
-    if (v > .004) {
-      const vn = v / ICE_T0;   // one flat colour, identical however much ice is piled on
-      a[o] = 20; a[o + 1] = 110; a[o + 2] = 245; a[o + 3] = 255 * Math.min(1, vn / .25);   // alpha = coverage (the shader makes the edge crisp)
-      b[o] = b[o + 1] = b[o + 2] = 0;
-    } else { a[o] = 34; a[o + 1] = 124; a[o + 2] = 236; a[o + 3] = 0; b[o] = b[o + 1] = b[o + 2] = 0; }
-    b[o + 3] = 255;
-    h[o] = 255 * ht; h[o + 1] = 125 * ht * ht; h[o + 2] = 25 * ht * ht * ht; h[o + 3] = 255;
-  }
-  cCx.putImageData(iC, 0, 0); cHx.putImageData(iH, 0, 0); cTx.putImageData(iT, 0, 0);
-  colorTex.needsUpdate = heightTex.needsUpdate = heatTex.needsUpdate = true;
+function updateIceTextures() {
+  const a = iC.data;
+  for (let i = 0, o = 0; i < N; i++, o += 4) { const v = ice[i]; a[o] = 20; a[o + 1] = 110; a[o + 2] = 245; a[o + 3] = v > .004 ? 255 * Math.min(1, v / ICE_T0 / .25) : 0; }
+  cCx.putImageData(iC, 0, 0); colorTex.needsUpdate = true; iceDirty = false;
 }
 const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: colorTex, transparent: true, alphaTest: .02, fog: false }));   // flat, unlit, simple
 const BICUBIC_GLSL = `
@@ -802,7 +791,7 @@ iceMesh.material.onBeforeCompile = sh => {
 iceMesh.material.customProgramCacheKey = () => 'iceFlat';
 iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
 const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, opacity: .3, depthWrite: false }));
-heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
+heatMesh.visible = false; heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
 
 /* melt / freeze `amt` ice around world point (px,pz). Returns amount that could not be applied. */
 function affect(px, pz, amt, melt) {
@@ -997,6 +986,7 @@ let handleLo, handleGrip;
 }
 const _up = new THREE.Vector3(0, 1, 0), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hM = new THREE.Vector3(), _hD = new THREE.Vector3();
 function setCyl(m, a, b) { _hD.copy(b).sub(a); const len = _hD.length(); m.position.copy(a).addScaledVector(_hD, .5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(_up, _hD.normalize()); }
+const bLast = { x: null, z: null };
 function updateBroom(dt) {
   // first-person camera: low and tilted down, like the video
   const bob = 0;
@@ -1014,16 +1004,22 @@ function updateBroom(dt) {
   aim.set(cx, .1, cz);
   // clear the strip under the head: sharp edges, as wide as the head
   let removed = 0; const hw = BROOM_W / 2, hd = BROOM_D / 2, ext = hw + hd + .1;
-  const c0 = Math.max(0, Math.floor((cx - ext + HX) / CX)), c1 = Math.min(COLS - 1, Math.ceil((cx + ext + HX) / CX)), r0 = Math.max(0, Math.floor((cz - ext + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.ceil((cz + ext + HZ) / CZ));
   if (fireLevel > .05) {
-    const base = MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * dt * fireLevel;
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const dx = -HX + (c + .5) * CX - cx, dz = -HZ + (r + .5) * CZ - cz, lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;
-      if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
-      const i = r * COLS + c; if (solid[i]) continue; const v = ice[i]; if (v <= 0) continue;
-      const extra = v > ICE_T0 ? (v - ICE_T0) * Math.min(1, dt * 40) * fireLevel : 0;
-      setIce(i, v - base - extra); removed += v - ice[i]; wet[i] = 1;
+    if (bLast.x === null || Math.hypot(cx - bLast.x, cz - bLast.z) > 8) { bLast.x = cx; bLast.z = cz; }
+    const steps = Math.max(1, Math.ceil(Math.hypot(cx - bLast.x, cz - bLast.z) / .1));
+    for (let s = 1; s <= steps; s++) {
+      const sx = bLast.x + (cx - bLast.x) * s / steps, sz = bLast.z + (cz - bLast.z) * s / steps;
+      const c0 = Math.max(0, Math.floor((sx - ext + HX) / CX)), c1 = Math.min(COLS - 1, Math.ceil((sx + ext + HX) / CX)), r0 = Math.max(0, Math.floor((sz - ext + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.ceil((sz + ext + HZ) / CZ));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const dx = -HX + (c + .5) * CX - sx, dz = -HZ + (r + .5) * CZ - sz, lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;
+        if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
+        const i = r * COLS + c; if (solid[i]) continue; const v = ice[i]; if (v <= 0) continue;
+        setIce(i, 0); removed += v;
+      }
     }
+  }
+  bLast.x = cx; bLast.z = cz;
+  if (fireLevel > .05) {
     // white dust puffs around the front edge while sweeping
     const spd = Math.hypot(P.vx, P.vz);
     if (removed > .01 && spd > .5) for (let k = 0; k < 1; k++) if (Math.random() < .25) { const lx = rnd(-hw, hw), lz = rnd(-.2, .1); steamP.emit(cx + rx * lx + fx * lz, .1, cz + rz * lx + fz * lz, rnd(-.25, .25) + fx * .3, rnd(.1, .5), rnd(-.25, .25) + fz * .3, rnd(1.2, 2.2), .16, .3, 1, 1, 1, .95, .95, .95, .9, 0, 1.8); }
@@ -1559,7 +1555,7 @@ function frame(now) {
   mistT = 0;
   const removed = updateTorch(dt);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
-  texAcc += dt; if (texAcc >= 1 / 30) { updateIceTextures(texAcc); texAcc = 0; }   // texture refresh at 30 Hz keeps the frame rate smooth
+  if (iceDirty) updateIceTextures();   // refresh every frame, only when the ice changed
   // sparkle glints on fresh ice
   sparkT += dt; if (sparkT > .05) { sparkT = 0; const c = pickCell(true); if (c) addP.emit(c.x, .3, c.z, 0, .1, 0, rnd(.5, .9), .16, .02, 1, 1, 1, .7, .9, 1, 1, 0, 0); }
   addP.update(dt); steamP.update(dt); dropP.update(dt);
