@@ -986,18 +986,25 @@ let handleLo, handleGrip;
 }
 const _up = new THREE.Vector3(0, 1, 0), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hM = new THREE.Vector3(), _hD = new THREE.Vector3();
 function setCyl(m, a, b) { _hD.copy(b).sub(a); const len = _hD.length(); m.position.copy(a).addScaledVector(_hD, .5); m.scale.set(1, len, 1); m.quaternion.setFromUnitVectors(_up, _hD.normalize()); }
-const bLast = { x: null, z: null };
+const bLast = { x: null, z: null }, bSw = { lag: 0, vel: 0, yaw: null, tilt: 0, fov: 70 };
 function updateBroom(dt) {
   // first-person camera: low and tilted down, like the video
   const bob = 0;
   camera.position.set(P.x, P.y, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-  const fv = 70; if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
   camera.updateMatrixWorld(true);
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = 2.7;
   const cx = P.x + fx * reach, cz = P.z + fz * reach;                      // centre of the broom head on the floor
   broomG.visible = true; robotG.visible = false; torchG.visible = false; tipLight.intensity = 0; handleLo.visible = handleGrip.visible = true;
-  broomG.position.set(cx, 0, cz); broomG.rotation.set(0, P.yaw, 0);
+  if (bSw.yaw === null) bSw.yaw = P.yaw;
+  let dy = P.yaw - bSw.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); bSw.yaw = P.yaw;
+  bSw.vel += (-dy * 9 - bSw.lag * 90 - bSw.vel * 11) * Math.min(dt, .033) ; bSw.lag = clamp(bSw.lag + bSw.vel * Math.min(dt, .033) * 6, -.35, .35);
+  const spdB = Math.hypot(P.vx, P.vz), tiltT = Math.min(.1, spdB * .016);
+  bSw.tilt += (tiltT - bSw.tilt) * Math.min(1, dt * 8);
+  const bya = P.yaw + bSw.lag, bfx = -Math.sin(bya), bfz = -Math.cos(bya), brx = Math.cos(bya), brz = -Math.sin(bya);
+  broomG.position.set(cx, 0, cz); broomG.rotation.set(-bSw.tilt, bya, 0, 'YXZ');
+  const fvT = 70 + Math.min(2.5, spdB * .45); bSw.fov += (fvT - bSw.fov) * Math.min(1, dt * 5);
+  if (Math.abs(camera.fov - bSw.fov) > .02) { camera.fov = viewCam.fov = bSw.fov; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
   _hA.set(cx - fx * 0.0, .24, cz - fz * 0.0); _hA.set(cx, .24, cz + 0);    // joint on top of the head
   _hB.set(.4, -.5, -.35); camera.localToWorld(_hB);                         // the hand, low right of the screen
   _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
@@ -1011,7 +1018,7 @@ function updateBroom(dt) {
       const sx = bLast.x + (cx - bLast.x) * s / steps, sz = bLast.z + (cz - bLast.z) * s / steps;
       const c0 = Math.max(0, Math.floor((sx - ext + HX) / CX)), c1 = Math.min(COLS - 1, Math.ceil((sx + ext + HX) / CX)), r0 = Math.max(0, Math.floor((sz - ext + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.ceil((sz + ext + HZ) / CZ));
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const dx = -HX + (c + .5) * CX - sx, dz = -HZ + (r + .5) * CZ - sz, lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;
+        const dx = -HX + (c + .5) * CX - sx, dz = -HZ + (r + .5) * CZ - sz, lx = dx * brx + dz * brz, lz = dx * bfx + dz * bfz;
         if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
         const i = r * COLS + c; if (solid[i]) continue; const v = ice[i]; if (v <= 0) continue;
         setIce(i, 0); removed += v;
@@ -1020,6 +1027,7 @@ function updateBroom(dt) {
   }
   bLast.x = cx; bLast.z = cz;
   if (fireLevel > .05) {
+    if (removed > 0) { const n = Math.min(7, Math.ceil(removed / ICE_T0 * .5)); for (let k = 0; k < n; k++) { const lx = rnd(-hw, hw), lz = rnd(-.05, .12), sp = rnd(.4, 1.6); steamP.emit(cx + brx * lx + bfx * (lz + .2), .06, cz + brz * lx + bfz * (lz + .2), bfx * sp + brx * rnd(-.5, .5), rnd(.5, 1.5), bfz * sp + brz * rnd(-.5, .5), rnd(.5, .9), .1, .22, .9, .97, 1, .8, .9, 1, .9, 5, 1.2); } }
     // white dust puffs around the front edge while sweeping
     const spd = Math.hypot(P.vx, P.vz);
     if (removed > .01 && spd > .5) for (let k = 0; k < 1; k++) if (Math.random() < .25) { const lx = rnd(-hw, hw), lz = rnd(-.2, .1); steamP.emit(cx + rx * lx + fx * lz, .1, cz + rz * lx + fz * lz, rnd(-.25, .25) + fx * .3, rnd(.1, .5), rnd(-.25, .25) + fz * .3, rnd(1.2, 2.2), .16, .3, 1, 1, 1, .95, .95, .95, .9, 0, 1.8); }
