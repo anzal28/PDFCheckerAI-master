@@ -174,7 +174,7 @@
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
   <p>Drive your robot vacuum to melt the ice before the viewers freeze it back!</p>
-  <p>WASD to drive · mouse to turn the camera · F to stop/start cleaning · V to swap to the blowtorch</p>
+  <p>W/S to drive · A/D to steer · F to stop/start cleaning · V to swap to the blowtorch</p>
   <div class="go">CLICK TO PLAY</div>
 </div>
 
@@ -737,6 +737,7 @@ function loadLevel(n) {
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
   P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.55 : -.4; P.vx = P.vz = 0; P.y = 1.7;
+  RB.yaw = P.yaw; camOff = 0; camS.on = false; clearTracks(); buildLitter();
   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
@@ -950,7 +951,7 @@ tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
 
 /* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
-let ROBOT = true;
+let ROBOT = true, camOff = 0, lastMouse = 0;
 const camS = { on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0 };
 const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.3); robotG.add(robotInner); scene.add(robotG);
 const RB = { yaw: 0, spin: 0 };
@@ -976,9 +977,46 @@ let sideBrush, heatDisc;
   const sh = new THREE.Mesh(new THREE.CircleGeometry(.5, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .015; robotG.add(sh);
   heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.56, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
 }
+
+/* ---------- thin wheel tracks on the clean floor + bits of litter the robot picks up ---------- */
+const TRK_W = 1024, TRK_H = 640, trkC = mkCanvas(TRK_W, TRK_H), trkX = trkC.getContext('2d'), trkTex = new THREE.CanvasTexture(trkC);
+trkTex.minFilter = THREE.LinearFilter; trkTex.generateMipmaps = false;
+const trkMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: trkTex, transparent: true, depthWrite: false }));
+trkMesh.rotation.x = -Math.PI / 2; trkMesh.position.y = .007; scene.add(trkMesh);
+let trkPrev = null, trkDirty = false, trkT = 0;
+function clearTracks() { trkX.clearRect(0, 0, TRK_W, TRK_H); trkTex.needsUpdate = true; trkPrev = null; }
+function trackAt(x, z, yaw) {
+  const px = Math.cos(yaw) * .2, pz = -Math.sin(yaw) * .2, w2c = (wx, wz) => [(wx + HX) / ROOM_W * TRK_W, (wz + HZ) / ROOM_D * TRK_H];
+  if (trkPrev && Math.hypot(x - trkPrev.x, z - trkPrev.z) < 1.5) {
+    trkX.strokeStyle = 'rgba(8,18,40,.42)'; trkX.lineWidth = 1.2; trkX.lineCap = 'round';
+    for (const s of [-1, 1]) { const a = w2c(trkPrev.x + trkPrev.px * s, trkPrev.z + trkPrev.pz * s), b = w2c(x + px * s, z + pz * s); trkX.beginPath(); trkX.moveTo(a[0], a[1]); trkX.lineTo(b[0], b[1]); trkX.stroke(); }
+    trkDirty = true;
+  }
+  trkPrev = { x, z, px, pz };
+}
+let litterMesh = null, litter = [];
+const _lm = new THREE.Matrix4(), _lq = new THREE.Quaternion(), _lp = new THREE.Vector3(), _ls = new THREE.Vector3(), _lc = new THREE.Color(), _le = new THREE.Euler();
+function buildLitter() {
+  if (litterMesh) { scene.remove(litterMesh); litterMesh.geometry.dispose(); litterMesh.material.dispose(); litterMesh = null; }
+  litter = []; const pal = [0xffd23f, 0xe63946, 0xf4a261, 0xfff1c9, 0x7fe0ff, 0xff8fb1];
+  for (let k = 0; k < 1500 && litter.length < 450; k++) { const i = (Math.random() * N) | 0; if (solid[i]) continue; litter.push({ i, x: -HX + ((i % COLS) + .5) * CX, z: -HZ + (((i / COLS) | 0) + .5) * CZ, yaw: rnd(6.28), s: rnd(.8, 1.3), c: pick(pal), on: true }); }
+  litterMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .6 }), litter.length);
+  litter.forEach((l, k) => { _lq.setFromEuler(_le.set(0, l.yaw, 0)); _lp.set(l.x, .04, l.z); _ls.set(.14 * l.s, .03, .09 * l.s); _lm.compose(_lp, _lq, _ls); litterMesh.setMatrixAt(k, _lm); litterMesh.setColorAt(k, _lc.set(l.c)); });
+  litterMesh.frustumCulled = false; scene.add(litterMesh);
+}
+function updateLitter(ax, az, rr) {
+  if (!litterMesh) return; let ch = false;
+  for (let k = 0; k < litter.length; k++) {
+    const l = litter[k]; if (!l.on) continue; const melted = ice[l.i] <= 0, picked = ROBOT && fireLevel > .05 && Math.hypot(l.x - ax, l.z - az) < rr;
+    if (!melted && !picked) continue;
+    l.on = false; _lq.set(0, 0, 0, 1); _lp.set(l.x, .04, l.z); _ls.set(0, 0, 0); _lm.compose(_lp, _lq, _ls); litterMesh.setMatrixAt(k, _lm); ch = true;
+    if (picked) dropP.emit(l.x, .08, l.z, (P.x - l.x) * 5, 1.5, (P.z - l.z) * 5, .22, .09, .03, 1, .9, .5, 1, .8, .4, .95, 0, 2);
+  }
+  if (ch) litterMesh.instanceMatrix.needsUpdate = true;
+}
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
-  if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
+  if (auto && spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
   RB.spin += dt * (5 + fireLevel * 12);
   // third-person camera orbiting the robot (mouse = orbit, like the reference video)
   const e = clamp(-P.pitch, .3, 1.35), D = 3.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
@@ -994,6 +1032,8 @@ function updateRobot(dt) {
   robotG.visible = true; torchG.visible = false; tipLight.intensity = 0;
   robotG.position.set(P.x, Math.sin(performance.now() * .05) * .002 * fireLevel, P.z); robotG.rotation.set(-Math.min(spd / 9, 1) * .05, RB.yaw, 0, 'YXZ');
   sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = 0;
+  if (spd > .25 && fireLevel > .3) trackAt(P.x, P.z, RB.yaw); else trkPrev = null;
+  trkT += dt; if (trkDirty && trkT > .06) { trkTex.needsUpdate = true; trkDirty = false; trkT = 0; }
   // it melts the patch right in front of it, exactly like the torch's flame did
   const ax = P.x - Math.sin(RB.yaw) * .4, az = P.z - Math.cos(RB.yaw) * .4; aim.set(ax, .1, az);
   let removed = 0;
@@ -1033,7 +1073,14 @@ function updatePlayer(dt) {
   } else {
     const ix = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), iz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
     const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.5 : 4.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
-    const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * (ROBOT ? 6 : 10));
+    let tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp; const k = Math.min(1, dt * (ROBOT ? 4 : 10));
+    if (ROBOT) {
+      const turn = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0), go = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? .6 : 0);
+      RB.yaw += turn * 2.3 * dt; const v = go * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 4.2);
+      tx = -Math.sin(RB.yaw) * v; tz = -Math.cos(RB.yaw) * v;
+      const dyaw = Math.atan2(Math.sin(RB.yaw + camOff - P.yaw), Math.cos(RB.yaw + camOff - P.yaw)); P.yaw += dyaw * (1 - Math.exp(-dt * 2.8));   // camera swings round behind the robot
+      if (performance.now() - lastMouse > 700) camOff *= Math.exp(-dt * 1.6);
+    }
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
       const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : .42;
@@ -1419,6 +1466,7 @@ $('start').onclick = () => { started = true; showTitle(); $('start').style.displ
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; });
 addEventListener('mousemove', e => {
   if (!locked || !started || auto) return;
+  if (ROBOT) { camOff -= e.movementX * .0022; lastMouse = performance.now(); P.pitch = clamp(P.pitch - e.movementY * .0022, -1.2, -.2); return; }
   P.yaw -= e.movementX * .0022; P.pitch = clamp(P.pitch - e.movementY * .0022, -1.5, 1.3); swayX = clamp(swayX - e.movementX, -40, 40); swayY = clamp(swayY - e.movementY, -40, 40);
 });
 addEventListener('mousedown', e => {
@@ -1495,14 +1543,14 @@ function updateLevel(dt, target) {
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-function hintText() { return ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
+function hintText() { return ROBOT ? 'W/S drive · A/D steer · Shift boost · Mouse nudges the camera · F stop/start cleaning · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   updateJail(dt); updatePlayer(dt);
   rig.forEach((l, i) => l.position.set(P.x + (i % 2 ? 9 : -9), CEIL - .7, P.z + (i < 2 ? -9 : 9)));
   mistT = 0;
-  const removed = updateTorch(dt);
+  const removed = updateTorch(dt); updateLitter(aim.x, aim.z, ROBOT_R + .15);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
   texAcc += dt; if (texAcc >= 1 / 30) { updateIceTextures(texAcc); texAcc = 0; }   // texture refresh at 30 Hz keeps the frame rate smooth
   // sparkle glints on fresh ice
