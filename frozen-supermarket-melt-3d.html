@@ -736,7 +736,7 @@ function loadLevel(n) {
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
-  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = modePitch(); P.vx = P.vz = 0; P.y = BROOM ? 1.35 : 1.7;
+  P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = modePitch(); P.vx = P.vz = 0; P.y = BROOM ? 2.3 : 1.7;
   RB.yaw = P.yaw; camOff = 0; camS.on = false;   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
@@ -964,7 +964,7 @@ let sideBrush, heatDisc;
 
 
 /* ---------- the push broom (first-person, like the new video): clears a sharp-edged strip as wide as its head ---------- */
-const BROOM_W = 1.1, BROOM_D = .56;
+const BROOM_W = .85, BROOM_D = .56;
 const broomG = new THREE.Group(); scene.add(broomG);
 let handleLo, handleGrip;
 {
@@ -976,7 +976,7 @@ let handleLo, handleGrip;
   add(new THREE.BoxGeometry(BROOM_W, .09, .17), teal, 0, .1, .02);                     // head
   add(new THREE.BoxGeometry(BROOM_W + .02, .025, .15), dteal, 0, .152, .02);             // top plate
   add(new THREE.BoxGeometry(BROOM_W, .04, .2), rubber, 0, .035, .0);                     // rubber base
-  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.36 + k * .24, .168, .02);   // ribs
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.27 + k * .18, .168, .02);   // ribs
   add(new THREE.BoxGeometry(.1, .06, .1), dteal, 0, .19, .02);                           // handle bracket
   const hj = add(new THREE.SphereGeometry(.035, 12, 8), dteal, 0, .23, .02);
   for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BROOM_W / 2 + .04 + k * (BROOM_W - .08) / 29, .05, -.135 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
@@ -993,7 +993,7 @@ function updateBroom(dt) {
   camera.position.set(P.x, P.y, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   camera.updateMatrixWorld(true);
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = 2.7;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), reach = 1.6;
   const cx = P.x + fx * reach, cz = P.z + fz * reach;                      // centre of the broom head on the floor
   broomG.visible = true; robotG.visible = false; torchG.visible = false; tipLight.intensity = 0; handleLo.visible = handleGrip.visible = true;
   if (bSw.yaw === null) bSw.yaw = P.yaw;
@@ -1010,7 +1010,7 @@ function updateBroom(dt) {
   _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
   aim.set(cx, .1, cz);
   // clear the strip under the head: sharp edges, as wide as the head
-  let removed = 0; const hw = BROOM_W / 2, FRONT = .17, BACK = -.14, ext = hw + .5;
+  let removed = 0; const hw = BROOM_W / 2, FRONT = .15, BACK = -.14, ext = hw + .5;
   if (fireLevel > .05) {
     if (bLast.x === null || Math.hypot(cx - bLast.x, cz - bLast.z) > 8) { bLast.x = cx; bLast.z = cz; }
     const steps = Math.max(1, Math.ceil(Math.hypot(cx - bLast.x, cz - bLast.z) / .1));
@@ -1106,7 +1106,7 @@ function updatePlayer(dt) {
   }
   const wm = ROBOT ? .32 : .6; P.x = clamp(P.x, -HX + wm, HX - wm); P.z = clamp(P.z, -HZ + wm, HZ - wm);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
-  P.y = lerp(P.y, auto ? AUTO_H : (BROOM ? 1.35 : 1.7), Math.min(1, dt * 3));
+  P.y = lerp(P.y, auto ? AUTO_H : (BROOM ? 2.3 : 1.7), Math.min(1, dt * 3));
   if (!ROBOT && !BROOM && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
 }
 let stepD = 0;
@@ -1555,7 +1555,7 @@ function updateLevel(dt, target) {
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-function modePitch() { return ROBOT ? -.55 : BROOM ? -.42 : -.4; }
+function modePitch() { return ROBOT ? -.55 : BROOM ? -.52 : -.4; }
 function hintText() { return BROOM ? 'WASD move · Mouse looks · F stop/start sweeping · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
