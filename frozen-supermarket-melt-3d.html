@@ -737,8 +737,7 @@ function loadLevel(n) {
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
   galaxyG.position.y = CEIL - .4;
   P.x = L.start[0]; P.z = L.start[1]; P.yaw = L.start[2]; P.pitch = ROBOT ? -.55 : -.4; P.vx = P.vz = 0; P.y = 1.7;
-  RB.yaw = P.yaw; camOff = 0; camS.on = false; clearTracks(); buildLitter();
-  if (auto) setAuto(true);
+  RB.yaw = P.yaw; camOff = 0; camS.on = false;   if (auto) setAuto(true);
   lv.ms = 0;
   lv.skipFlash = true; $('lvlNum').textContent = `LEVEL ${n + 1}/${LEVELS.length}`; $('lvlName').textContent = L.name; $('lvlNum').style.color = $('lvlName').style.color = '#fff';
 }
@@ -978,42 +977,6 @@ let sideBrush, heatDisc;
   heatDisc = new THREE.Mesh(new THREE.CircleGeometry(.56, 40), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); heatDisc.rotation.x = -Math.PI / 2; heatDisc.position.y = .03; robotG.add(heatDisc);
 }
 
-/* ---------- thin wheel tracks on the clean floor + bits of litter the robot picks up ---------- */
-const TRK_W = 1024, TRK_H = 640, trkC = mkCanvas(TRK_W, TRK_H), trkX = trkC.getContext('2d'), trkTex = new THREE.CanvasTexture(trkC);
-trkTex.minFilter = THREE.LinearFilter; trkTex.generateMipmaps = false;
-const trkMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: trkTex, transparent: true, depthWrite: false }));
-trkMesh.rotation.x = -Math.PI / 2; trkMesh.position.y = .007; scene.add(trkMesh);
-let trkPrev = null, trkDirty = false, trkT = 0;
-function clearTracks() { trkX.clearRect(0, 0, TRK_W, TRK_H); trkTex.needsUpdate = true; trkPrev = null; }
-function trackAt(x, z, yaw) {
-  const px = Math.cos(yaw) * .2, pz = -Math.sin(yaw) * .2, w2c = (wx, wz) => [(wx + HX) / ROOM_W * TRK_W, (wz + HZ) / ROOM_D * TRK_H];
-  if (trkPrev && Math.hypot(x - trkPrev.x, z - trkPrev.z) < 1.5) {
-    trkX.strokeStyle = 'rgba(8,18,40,.42)'; trkX.lineWidth = 1.2; trkX.lineCap = 'round';
-    for (const s of [-1, 1]) { const a = w2c(trkPrev.x + trkPrev.px * s, trkPrev.z + trkPrev.pz * s), b = w2c(x + px * s, z + pz * s); trkX.beginPath(); trkX.moveTo(a[0], a[1]); trkX.lineTo(b[0], b[1]); trkX.stroke(); }
-    trkDirty = true;
-  }
-  trkPrev = { x, z, px, pz };
-}
-let litterMesh = null, litter = [];
-const _lm = new THREE.Matrix4(), _lq = new THREE.Quaternion(), _lp = new THREE.Vector3(), _ls = new THREE.Vector3(), _lc = new THREE.Color(), _le = new THREE.Euler();
-function buildLitter() {
-  if (litterMesh) { scene.remove(litterMesh); litterMesh.geometry.dispose(); litterMesh.material.dispose(); litterMesh = null; }
-  litter = []; const pal = [0xffd23f, 0xe63946, 0xf4a261, 0xfff1c9, 0x7fe0ff, 0xff8fb1];
-  for (let k = 0; k < 1500 && litter.length < 450; k++) { const i = (Math.random() * N) | 0; if (solid[i]) continue; litter.push({ i, x: -HX + ((i % COLS) + .5) * CX, z: -HZ + (((i / COLS) | 0) + .5) * CZ, yaw: rnd(6.28), s: rnd(.8, 1.3), c: pick(pal), on: true }); }
-  litterMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .6 }), litter.length);
-  litter.forEach((l, k) => { _lq.setFromEuler(_le.set(0, l.yaw, 0)); _lp.set(l.x, .04, l.z); _ls.set(.14 * l.s, .03, .09 * l.s); _lm.compose(_lp, _lq, _ls); litterMesh.setMatrixAt(k, _lm); litterMesh.setColorAt(k, _lc.set(l.c)); });
-  litterMesh.frustumCulled = false; scene.add(litterMesh);
-}
-function updateLitter(ax, az, rr) {
-  if (!litterMesh) return; let ch = false;
-  for (let k = 0; k < litter.length; k++) {
-    const l = litter[k]; if (!l.on) continue; const melted = ice[l.i] <= 0, picked = ROBOT && fireLevel > .05 && Math.hypot(l.x - ax, l.z - az) < rr;
-    if (!melted && !picked) continue;
-    l.on = false; _lq.set(0, 0, 0, 1); _lp.set(l.x, .04, l.z); _ls.set(0, 0, 0); _lm.compose(_lp, _lq, _ls); litterMesh.setMatrixAt(k, _lm); ch = true;
-    if (picked) dropP.emit(l.x, .08, l.z, (P.x - l.x) * 5, 1.5, (P.z - l.z) * 5, .22, .09, .03, 1, .9, .5, 1, .8, .4, .95, 0, 2);
-  }
-  if (ch) litterMesh.instanceMatrix.needsUpdate = true;
-}
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
   if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
@@ -1032,8 +995,6 @@ function updateRobot(dt) {
   robotG.visible = true; torchG.visible = false; tipLight.intensity = 0;
   robotG.position.set(P.x, Math.sin(performance.now() * .05) * .002 * fireLevel, P.z); robotG.rotation.set(-Math.min(spd / 9, 1) * .05, RB.yaw, 0, 'YXZ');
   sideBrush.rotation.y = RB.spin * 3; heatDisc.material.opacity = 0;
-  if (spd > .25 && fireLevel > .3) trackAt(P.x, P.z, RB.yaw); else trkPrev = null;
-  trkT += dt; if (trkDirty && trkT > .06) { trkTex.needsUpdate = true; trkDirty = false; trkT = 0; }
   // it melts the patch right in front of it, exactly like the torch's flame did
   const ax = P.x - Math.sin(RB.yaw) * .4, az = P.z - Math.cos(RB.yaw) * .4; aim.set(ax, .1, az);
   let removed = 0;
@@ -1047,7 +1008,6 @@ function updateRobot(dt) {
         setIce(i, v - MELT_RATE * Math.pow(ICE_T0, .7) * MELT_MUL * (.25 + .75 * fall) * dt * fireLevel); removed += v - ice[i]; wet[i] = 1;
       }
     if (removed > .01) {
-      for (let k = 0, n = Math.min(6, Math.ceil(removed * .6)); k < n; k++) { const an = rnd(6.28), rr = rnd(.15, RR), sx = ax + Math.cos(an) * rr, sz = az + Math.sin(an) * rr; dropP.emit(sx, .1, sz, (P.x - sx) * 5, 1.1, (P.z - sz) * 5, .22, .07, .03, .75, .9, 1, .6, .8, 1, .95, 0, 2); }   // bits of ice get sucked in
     }
     flameLight.intensity = 0;
   } else flameLight.intensity = 0;
@@ -1542,7 +1502,7 @@ function frame(now) {
   updateJail(dt); updatePlayer(dt);
   rig.forEach((l, i) => l.position.set(P.x + (i % 2 ? 9 : -9), CEIL - .7, P.z + (i < 2 ? -9 : 9)));
   mistT = 0;
-  const removed = updateTorch(dt); updateLitter(aim.x, aim.z, ROBOT_R + .15);
+  const removed = updateTorch(dt);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
   texAcc += dt; if (texAcc >= 1 / 30) { updateIceTextures(texAcc); texAcc = 0; }   // texture refresh at 30 Hz keeps the frame rate smooth
   // sparkle glints on fresh ice
