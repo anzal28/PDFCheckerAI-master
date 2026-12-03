@@ -979,7 +979,7 @@ let handleLo, handleGrip;
   for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.2, .012, .02), dteal, -.36 + k * .24, .168, .02);   // ribs
   add(new THREE.BoxGeometry(.1, .06, .1), dteal, 0, .19, .02);                           // handle bracket
   const hj = add(new THREE.SphereGeometry(.035, 12, 8), dteal, 0, .23, .02);
-  for (let k = 0; k < 22; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BROOM_W / 2 + .05 + k * (BROOM_W - .1) / 21, .045, -.13 - Math.random() * .03); f.scale.set(.1, .07 + Math.random() * .03, .09); }   // white bristles along the front edge
+  for (let k = 0; k < 30; k++) { const f = add(new THREE.SphereGeometry(.5, 8, 6), fluff, -BROOM_W / 2 + .04 + k * (BROOM_W - .08) / 29, .05, -.135 - Math.random() * .025); f.scale.set(.12, .09 + Math.random() * .03, .1); }   // white bristles along the front edge
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(BROOM_W + .1, .5), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .12, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, .012, 0); broomG.add(sh);
   const lo = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, 1, 12), new THREE.MeshStandardMaterial({ color: 0xc8cdd2, metalness: .9, roughness: .3 })); scene.add(lo); handleLo = lo;
   const gr = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 14), new THREE.MeshStandardMaterial({ color: 0x137a63, roughness: .6 })); scene.add(gr); handleGrip = gr;
@@ -1010,7 +1010,7 @@ function updateBroom(dt) {
   _hM.copy(_hA).lerp(_hB, .62); setCyl(handleLo, _hA, _hM); setCyl(handleGrip, _hM, _hB);
   aim.set(cx, .1, cz);
   // clear the strip under the head: sharp edges, as wide as the head
-  let removed = 0; const hw = BROOM_W / 2, hd = BROOM_D / 2, ext = hw + hd + .1;
+  let removed = 0; const hw = BROOM_W / 2, FRONT = .17, BACK = -.14, ext = hw + .5;
   if (fireLevel > .05) {
     if (bLast.x === null || Math.hypot(cx - bLast.x, cz - bLast.z) > 8) { bLast.x = cx; bLast.z = cz; }
     const steps = Math.max(1, Math.ceil(Math.hypot(cx - bLast.x, cz - bLast.z) / .1));
@@ -1019,9 +1019,11 @@ function updateBroom(dt) {
       const c0 = Math.max(0, Math.floor((sx - ext + HX) / CX)), c1 = Math.min(COLS - 1, Math.ceil((sx + ext + HX) / CX)), r0 = Math.max(0, Math.floor((sz - ext + HZ) / CZ)), r1 = Math.min(ROWS - 1, Math.ceil((sz + ext + HZ) / CZ));
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
         const dx = -HX + (c + .5) * CX - sx, dz = -HZ + (r + .5) * CZ - sz, lx = dx * brx + dz * brz, lz = dx * bfx + dz * bfz;
-        if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
+        const cl = Math.min(clamp((hw - Math.abs(lx)) / CX + .5, 0, 1), clamp((FRONT - lz) / CZ + .5, 0, 1), clamp((lz - BACK) / CZ + .5, 0, 1));
+        if (cl <= 0) continue;
         const i = r * COLS + c; if (solid[i]) continue; const v = ice[i]; if (v <= 0) continue;
-        setIce(i, 0); removed += v;
+        if (cl >= 1) setIce(i, 0); else { const nv = ICE_T0 * .25 * (1 - cl); if (nv < v) setIce(i, nv); }
+        removed += v - ice[i];
       }
     }
   }
@@ -1091,7 +1093,7 @@ function updatePlayer(dt) {
     P.pitch = lerp(P.pitch, ROBOT ? -1.0 : -.62, Math.min(1, dt * 3)); P.vx = dx * sp; P.vz = dz * sp;
   } else {
     const ix = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), iz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
-    const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.5 : 4.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
+    const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
     const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * (ROBOT ? 6 : 10));
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
