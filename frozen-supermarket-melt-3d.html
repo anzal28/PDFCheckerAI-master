@@ -174,7 +174,7 @@
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
   <p>Drive your robot vacuum to melt the ice before the viewers freeze it back!</p>
-  <p>W/S to drive · A/D to steer · F to stop/start cleaning · V to swap to the blowtorch</p>
+  <p>WASD to drive · mouse to turn the camera · F to stop/start cleaning · V to swap to the blowtorch</p>
   <div class="go">CLICK TO PLAY</div>
 </div>
 
@@ -1016,7 +1016,7 @@ function updateLitter(ax, az, rr) {
 }
 function updateRobot(dt) {
   const spd = Math.hypot(P.vx, P.vz);
-  if (auto && spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
+  if (spd > .3) { let d = Math.atan2(-P.vx, -P.vz) - RB.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); RB.yaw += d * Math.min(1, dt * 6); }
   RB.spin += dt * (5 + fireLevel * 12);
   // third-person camera orbiting the robot (mouse = orbit, like the reference video)
   const e = clamp(-P.pitch, .3, 1.35), D = 3.4, h = Math.min(D * Math.sin(e) + .3, CEIL - .4), dh = D * Math.cos(e), sh = shake * .05;
@@ -1073,14 +1073,7 @@ function updatePlayer(dt) {
   } else {
     const ix = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), iz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
     const l = Math.hypot(ix, iz) || 1, sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.5 : 4.5, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
-    let tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp; const k = Math.min(1, dt * (ROBOT ? 4 : 10));
-    if (ROBOT) {
-      const turn = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0), go = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? .6 : 0);
-      RB.yaw += turn * 2.3 * dt; const v = go * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 4.2);
-      tx = -Math.sin(RB.yaw) * v; tz = -Math.cos(RB.yaw) * v;
-      const dyaw = Math.atan2(Math.sin(RB.yaw + camOff - P.yaw), Math.cos(RB.yaw + camOff - P.yaw)); P.yaw += dyaw * (1 - Math.exp(-dt * 2.8));   // camera swings round behind the robot
-      if (performance.now() - lastMouse > 700) camOff *= Math.exp(-dt * 1.6);
-    }
+    const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * (ROBOT ? 6 : 10));
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
       const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : .42;
@@ -1466,7 +1459,6 @@ $('start').onclick = () => { started = true; showTitle(); $('start').style.displ
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; });
 addEventListener('mousemove', e => {
   if (!locked || !started || auto) return;
-  if (ROBOT) { camOff -= e.movementX * .0022; lastMouse = performance.now(); P.pitch = clamp(P.pitch - e.movementY * .0022, -1.2, -.2); return; }
   P.yaw -= e.movementX * .0022; P.pitch = clamp(P.pitch - e.movementY * .0022, -1.5, 1.3); swayX = clamp(swayX - e.movementX, -40, 40); swayY = clamp(swayY - e.movementY, -40, 40);
 });
 addEventListener('mousedown', e => {
@@ -1543,7 +1535,7 @@ function updateLevel(dt, target) {
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
-function hintText() { return ROBOT ? 'W/S drive · A/D steer · Shift boost · Mouse nudges the camera · F stop/start cleaning · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
+function hintText() { return ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V blowtorch · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V robot · 1-9 test gifts · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
