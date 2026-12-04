@@ -825,6 +825,10 @@ function pickCell(melt, nx, nz, rad) {
     if (nx !== undefined && Math.hypot(x - nx, z - nz) > rad) continue;
     return { x, z };
   }
+  if (nx === undefined) {   // random picks missed (ice is sparse): scan for any matching cell so a gift never leaves ice behind
+    const start = (Math.random() * N) | 0;
+    for (let k = 0; k < N; k++) { const i = (start + k) % N; if (solid[i]) continue; if (!(melt ? ice[i] > .05 : ice[i] < ICE_CAP - .05)) continue; return { x: -HX + ((i % COLS) + .5) * CX, z: -HZ + (((i / COLS) | 0) + .5) * CZ }; }
+  }
   return null;
 }
 let poolMelt = 0, poolFreeze = 0;
@@ -1534,6 +1538,7 @@ function updateLevel(dt, target) {
   const fade = $('fade');
   if (lv.state === 'play') {
     if (target > 0 && target < UNIT * 40) poolMelt += 2500 * dt;           // sweep up the last crumbs
+    if (target > 0 && target < 60) { for (let i = 0; i < N; i++) if (ice[i] > 0) setIce(i, 0); target = 0; }   // a few specks left over (even unreachable ones) count as clean
     if (target === 0) { lv.state = 'count'; lv.cd = 15; $('lvlCount').style.display = 'block'; sfx.tick(false); }
   } else if (lv.state === 'count') {
     if (target > 0) { lv.state = 'play'; $('lvlCount').style.display = 'none'; feed('⏱ Countdown cancelled — ice is back!', 'freeze'); }
