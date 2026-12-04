@@ -192,7 +192,7 @@
    ===================================================================== */
 const WS_URL    = new URLSearchParams(location.search).get('ws') || 'ws://localhost:21213/';
 const MELT_RATE = 13;      // ice thickness melted per second at the flame centre
-const FLAME_R   = 1.1; 
+const FLAME_R   = .8; 
 const ROBOT_R   = .62;   // how wide the robot cleans (the torch uses FLAME_R)    // melt radius (metres)
 const MAX_ICE   = 1000000;
 const ROOM_W = 96, ROOM_D = 60, HX = ROOM_W / 2, HZ = ROOM_D / 2;
@@ -225,6 +225,12 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8a7f70, .4); scene.add(hemi);
 const rig = []; for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xfff1dc, .4, 26, 1.4); scene.add(l); rig.push(l); }
 const flameLight = new THREE.PointLight(0xff8a3d, 0, 6, 1.8); scene.add(flameLight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const sun = new THREE.DirectionalLight(0xfff0d8, .55); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
+{ const sc = sun.shadow.camera; sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 90; }
+scene.add(sun, sun.target);
+const SUN_OFF = new THREE.Vector3(16, 34, 10), _sq = 52 / 2048;
+function updateSun() { const tx = Math.round(P.x / _sq) * _sq, tz = Math.round(P.z / _sq) * _sq; sun.target.position.set(tx, 0, tz); sun.position.set(tx + SUN_OFF.x, SUN_OFF.y, tz + SUN_OFF.z); }
 const impLight = new THREE.PointLight(0xffaa55, 0, 16, 1.4); scene.add(impLight);
 const fxLight = new THREE.PointLight(0xff8a3d, 0, 9, 1.5); scene.add(fxLight);
 
@@ -731,7 +737,7 @@ function loadLevel(n) {
   LG = new THREE.Group(); scene.add(LG);
   obstacles.length = 0; [SB, PB, CYL, FRUIT, GL, GLOW, FROND].forEach(a => { a.length = 0; });
   const L = LEVELS[n]; LV.n = n; CEIL = L.ceil; AUTO_H = L.auto;
-  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 3; MELT_MUL = L.melt || 1; L.build(); finishLevel(); initIce();
+  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 3; MELT_MUL = L.melt || 1; L.build(); finishLevel(); LG.traverse(o => { if (!o.isMesh) return; o.receiveShadow = true; o.castShadow = !!o.isInstancedMesh && !(o.material && (o.material.isShaderMaterial || o.material.isMeshBasicMaterial || o.material.transparent)); }); initIce();
   FOG_BASE.set(L.fog); scene.fog.near = L.fogN; scene.fog.far = L.fogF; scene.fog.color.copy(FOG_BASE); scene.background.copy(FOG_BASE);
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
@@ -773,7 +779,7 @@ function updateIceTextures() {
   for (let i = 0, o = 0; i < N; i++, o += 4) { const v = ice[i]; a[o] = 20; a[o + 1] = 110; a[o + 2] = 245; a[o + 3] = v > .004 ? 255 * Math.min(1, v / ICE_T0 / .25) : 0; }
   cCx.putImageData(iC, 0, 0); colorTex.needsUpdate = true; iceDirty = false;
 }
-const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: colorTex, transparent: true, alphaTest: .02, fog: false }));   // flat, unlit, simple
+const iceMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshLambertMaterial({ map: colorTex, transparent: true, alphaTest: .02, emissive: 0x1a5fb5, emissiveIntensity: .5 }));   // flat blue, takes shadows
 const BICUBIC_GLSL = `
 vec4 cubicW(float v) { vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v; vec4 s = n * n * n; float x = s.x; float y = s.y - 4.0 * s.x; float z = s.z - 4.0 * s.y + 6.0 * s.x; float w = 6.0 - x - y - z; return vec4(x, y, z, w) * (1.0 / 6.0); }
 float bicubicA(sampler2D smp, vec2 uv) {
@@ -789,7 +795,7 @@ iceMesh.material.onBeforeCompile = sh => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BICUBIC_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\n float cov = bicubicA(map, vUv); diffuseColor.a = smoothstep(.46, .54, cov) * .68;');
 };
 iceMesh.material.customProgramCacheKey = () => 'iceFlat';
-iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
+iceMesh.receiveShadow = true; iceMesh.rotation.x = -Math.PI / 2; iceMesh.position.y = .012; scene.add(iceMesh);
 const heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), new THREE.MeshBasicMaterial({ map: heatTex, blending: THREE.AdditiveBlending, transparent: true, opacity: .3, depthWrite: false }));
 heatMesh.visible = false; heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.y = .03; scene.add(heatMesh);
 
@@ -927,6 +933,7 @@ cyl(.017, .017, .15, mSteel, 0, .048, -.185, HP);
 cyl(.017, .024, .04, mHot, 0, .048, -.285, HP);
 const trig = new THREE.Mesh(new THREE.BoxGeometry(.014, .055, .02), mDark); trig.position.set(0, .0, -.015); trig.rotation.x = .35; torchG.add(trig);
 const btn = new THREE.Mesh(new THREE.BoxGeometry(.013, .014, .02), new THREE.MeshStandardMaterial({ color: 0xe03a2a, roughness: .4 })); btn.position.set(0, .082, .045); torchG.add(btn);
+torchG.scale.setScalar(1.9);
 const TIP = new THREE.Vector3(0, .048, -.31);
 // attached flame core (blue-white inner cone + orange outer cone), always rendered in front of the world
 const coreG = new THREE.Group(); coreG.position.copy(TIP); torchG.add(coreG);
@@ -1148,8 +1155,8 @@ function updateTorch(dt) {
   // aim point (where the crosshair hits the floor)
   camera.getWorldDirection(fwd);
   let hit = false;
-  if (fwd.y < -.03) { const tt = (.1 - camera.position.y) / fwd.y; if (tt > 0 && tt < 17) { aim.copy(camera.position).addScaledVector(fwd, tt); hit = true; } }
-  if (!hit) aim.copy(camera.position).addScaledVector(fwd, 7);
+  if (fwd.y < -.03) { const tt = (.1 - camera.position.y) / fwd.y; if (tt > 0 && tt < 4.6) { aim.copy(camera.position).addScaledVector(fwd, tt); hit = true; } }
+  if (!hit) aim.copy(camera.position).addScaledVector(fwd, 4.6);
   // camera feel: little FOV kick while firing
   const fv = 75 + fireLevel * 2.5 + Math.min(shake, 1) * 2;
   if (Math.abs(camera.fov - fv) > .05) { camera.fov = viewCam.fov = fv; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); }
@@ -1157,8 +1164,8 @@ function updateTorch(dt) {
   const sp = Math.min(1, Math.hypot(P.vx, P.vz) / 6);
   swayX = lerp(swayX, 0, Math.min(1, dt * 6)); swayY = lerp(swayY, 0, Math.min(1, dt * 6));
   recoil = lerp(recoil, fireLevel * .018, Math.min(1, dt * 20));
-  torchG.position.set(.30 + Math.sin(P.bob * .5) * .014 * sp + swayX * .0006 + (Math.random() - .5) * .004 * fireLevel,
-    -.285 + Math.abs(Math.sin(P.bob)) * .012 * sp + swayY * .0006 - jailAnim * .12 + (Math.random() - .5) * .004 * fireLevel, -.62 + recoil);
+  torchG.position.set(.16 + Math.sin(P.bob * .5) * .014 * sp + swayX * .0006 + (Math.random() - .5) * .004 * fireLevel,
+    -.30 + Math.abs(Math.sin(P.bob)) * .012 * sp + swayY * .0006 - jailAnim * .12 + (Math.random() - .5) * .004 * fireLevel, -.78 + recoil);
   tmpV.copy(aim); camera.worldToLocal(tmpV); tmpV.sub(torchG.position).normalize();
   tmpQ.setFromUnitVectors(Z_NEG, tmpV);
   tmpQ2.setFromEuler(tmpE.set(-swayY * .0008, swayX * .0006, Math.sin(P.bob * .5) * .02 * sp)); tmpQ.multiply(tmpQ2);
@@ -1593,7 +1600,7 @@ function frame(now) {
   const cn = $('count'); cn.textContent = fmt(shown); cn.className = lv.upT > 0 ? 'up' : lv.downT > 0 ? 'down' : ''; cn.style.transform = lv.downT > 0 ? 'scale(1.05)' : 'scale(1)';
   $('bar').style.transform = `scaleX(${Math.max(0, total / TOTAL0)})`;
   $('cross').className = 'hud' + (fireLevel > .3 ? ' fire' : ''); $('cross').style.display = (ROBOT || BROOM) ? 'none' : ''; 
-  updateLevel(dt, target); runPopQ(dt);
+  updateLevel(dt, target); runPopQ(dt); updateSun();
 
   renderer.clear(); renderer.render(scene, camera);
   if (!ROBOT && !BROOM) { renderer.clearDepth(); renderer.render(viewScene, viewCam); }
