@@ -799,7 +799,7 @@ function loadLevel(n) {
   LG = new THREE.Group(); scene.add(LG);
   obstacles.length = 0; [SB, PB, CYL, FRUIT, GL, GLOW, FROND].forEach(a => { a.length = 0; });
   const L = LEVELS[n]; LV.n = n; CEIL = L.ceil; AUTO_H = L.auto;
-  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 3; MELT_MUL = L.melt || 1; L.build(); dressRoom(n); finishLevel(); LG.traverse(o => { if (!o.isMesh) return; o.receiveShadow = true; o.castShadow = !!o.isInstancedMesh && !(o.material && (o.material.isShaderMaterial || o.material.isMeshBasicMaterial || o.material.transparent)); }); initIce();
+  ICE_T0 = L.mult; ICE_CAP = ICE_T0 * 1e6; MELT_MUL = L.melt || 1; L.build(); dressRoom(n); finishLevel(); LG.traverse(o => { if (!o.isMesh) return; o.receiveShadow = true; o.castShadow = !!o.isInstancedMesh && !(o.material && (o.material.isShaderMaterial || o.material.isMeshBasicMaterial || o.material.transparent)); }); initIce();
   FOG_BASE.set(L.fog); scene.fog.near = L.fogN; scene.fog.far = L.fogF; scene.fog.color.copy(FOG_BASE); scene.background.copy(FOG_BASE);
   HEMI_BASE = L.hemi[0]; hemi.color.setHex(HEMI_BASE); hemi.intensity = L.hemi[1]; rig.forEach(l => { l.color.setHex(L.rig[0]); l.intensity = L.rig[1]; });
   ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; poolMelt = poolFreeze = 0; wave = null;
@@ -1619,8 +1619,7 @@ const lv = { state: 'play', cd: 15, t: 0, ms: 0, upT: 0, downT: 0, skipFlash: fa
 function showTitle() { /* level title pop-up removed on purpose */ }
 function confetti(n) { for (let i = 0; i < n; i++) { const c = pick([[1, .3, .3], [1, .85, .2], [.3, .9, .4], [.3, .7, 1], [.9, .4, 1]]); addP.emit(P.x + rnd(-6, 6), P.y + rnd(-.5, 1.5), P.z + rnd(-6, 6), rnd(-2, 2), rnd(4, 9), rnd(-2, 2), rnd(1.4, 2.4), .16, .1, c[0], c[1], c[2], c[0], c[1], c[2], .9, 6, .3); } }
 function completeLevel() {
-  lv.state = 'complete'; $('lvlCount').style.display = 'none'; sfx.clear(); const last = LV.n === LEVELS.length - 1;
-  lv.t = last ? 6 : 3.4; showMsg(last ? '🏆 ALL 5 LEVELS COMPLETE!' : `LEVEL ${LV.n + 1} COMPLETE!`, '#ffe45c', lv.t); confetti(200);
+  $('lvlCount').style.display = 'none'; sfx.clear(); lv.state = 'fadeOut'; lv.t = .7;   // straight on to the next level, no banner
 }
 function updateLevel(dt, target) {
   const fade = $('fade');
