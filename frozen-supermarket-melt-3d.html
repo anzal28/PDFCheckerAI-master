@@ -935,7 +935,7 @@ tipGlow.position.copy(TIP); torchG.add(tipGlow);
 
 
 /* ---------- the robot vacuum (third-person; replaces the blowtorch, press V to swap back) ---------- */
-let ROBOT = false, BROOM = true, camOff = 0, lastMouse = 0;
+let ROBOT = false, BROOM = false, camOff = 0, lastMouse = 0;
 const camS = { on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0 };
 const robotG = new THREE.Group(), robotInner = new THREE.Group(); robotInner.scale.setScalar(1.3); robotG.add(robotInner); scene.add(robotG);
 const RB = { yaw: 0, spin: 0 };
@@ -1137,9 +1137,9 @@ function updateTorch(dt) {
   robotG.visible = ROBOT; torchG.visible = !ROBOT && !BROOM; broomG.visible = BROOM; handleLo.visible = handleGrip.visible = BROOM;
   if (ROBOT) return updateRobot(dt); if (BROOM) return updateBroom(dt);
   // camera
-  const sh = shake * .06, cr = P.pitch + (Math.random() - .5) * sh + fireLevel * (Math.random() - .5) * .004;
-  camera.position.set(P.x + (Math.random() - .5) * sh, P.y + Math.abs(Math.sin(P.bob)) * .05 + (Math.random() - .5) * sh, P.z);
-  camera.rotation.set(cr, P.yaw + (Math.random() - .5) * sh, Math.sin(P.bob * .5) * .006 + (shake > 0.3 ? (Math.random() - .5) * sh * .5 : 0));
+  const sh = 0, cr = P.pitch;
+  camera.position.set(P.x + (Math.random() - .5) * sh, P.y, P.z);
+  camera.rotation.set(cr, P.yaw + (Math.random() - .5) * sh, 0);
   camera.updateMatrixWorld(true);
   // aim point (where the crosshair hits the floor)
   camera.getWorldDirection(fwd);
@@ -1202,7 +1202,7 @@ function updateTorch(dt) {
       }
       flameLight.position.set(aim.x, .8, aim.z);
     } else flameLight.position.copy(nozzle).addScaledVector(dirv, 1.4);
-    flameLight.intensity = fireLevel * (.55 + Math.random() * .1);
+    flameLight.intensity = fireLevel * .35;
   } else flameLight.intensity = 0;
   return removed;
 }
@@ -1492,7 +1492,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyQ' && !e.repeat) setAuto(!auto);
   if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
-  if (e.code === 'KeyV' && !e.repeat) { const m = BROOM ? 'robot' : ROBOT ? 'torch' : 'broom'; ROBOT = m === 'robot'; BROOM = m === 'broom'; fireLatch = ROBOT || BROOM; P.pitch = modePitch(); camS.on = false; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
+  if (e.code === 'KeyV' && !e.repeat) { const m = BROOM ? 'robot' : ROBOT ? 'torch' : 'broom'; ROBOT = m === 'robot'; BROOM = m === 'broom'; fireLatch = true; P.pitch = modePitch(); camS.on = false; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
   if (e.code === 'Digit0' && !e.repeat) onFollow('Test');
   if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
