@@ -1296,7 +1296,7 @@ function initAudio() {
   master = AC.createGain(); master.gain.value = muted ? 0 : .8; master.connect(AC.destination);
   setTimeout(() => { loadBoom(); loadRizz(); loadFollow(); }, 0);   // decode the sound files up front so the first one is not missed
   const nb = noiseBuf();
-  const f = AC.createBufferSource(); f.buffer = nb; f.loop = true; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
+  const f = AC.createBufferSource(); f.buffer = nb; f.loop = true; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
   flameG = AC.createGain(); flameG.gain.value = 0; f.connect(lp); lp.connect(flameG); flameG.connect(master); f.start();
   const h = AC.createBufferSource(); h.buffer = nb; h.loop = true; const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200;
   hissG = AC.createGain(); hissG.gain.value = 0; h.connect(hp); hp.connect(hissG); hissG.connect(master); h.start();
@@ -1327,7 +1327,7 @@ const sfx = {
   follow() { playPops(); },
   rizz() { playRizz(); },
   step() { noiseHit(.07, 600 + Math.random() * 400, .08); noiseHit(.04, 5000, .03, 'highpass'); },
-  crackle() { noiseHit(.05, 2000 + Math.random() * 5000, .13, 'highpass'); if (Math.random() < .3) beep(900 + Math.random() * 900, .05, 'square', .04, 300); },
+  crackle() { noiseHit(.035 + Math.random() * .04, 1200 + Math.random() * 4000, .05 + Math.random() * .04, 'highpass'); if (Math.random() < .25) noiseHit(.02, 400 + Math.random() * 600, .06, 'bandpass'); },
   boom() { playBoom(); },
   ignite() { noiseHit(.4, 800, .06, 'bandpass'); beep(160, .25, 'sawtooth', .015, 60); }
 };
@@ -1670,8 +1670,9 @@ function frame(now) {
   // audio levels + crackle
   if (AC) {
     const t = AC.currentTime; const snd = (ROBOT || BROOM) ? 0 : 1;   // the broom and robot are silent: no wind / hum, no pick-up crackle
-    flameG.gain.setTargetAtTime(fireLevel * .03 * snd, t, .06); rumbleG.gain.setTargetAtTime(fireLevel * .05 * snd, t, .08); hissG.gain.setTargetAtTime(Math.min(.04, removed * .004) * snd, t, .05);
-    crackT -= dt; if (!ROBOT && !BROOM && removed > .2 && crackT <= 0) { sfx.crackle(); crackT = rnd(.04, .14); }
+    flameG.gain.setTargetAtTime(fireLevel * .06 * (.45 + Math.random() * .75) * snd, t, .025);   // flickering whoosh
+    rumbleG.gain.setTargetAtTime(fireLevel * .035 * snd, t, .08); hissG.gain.setTargetAtTime((fireLevel * .012 + Math.min(.02, removed * .002)) * snd, t, .05);
+    crackT -= dt; if (!ROBOT && !BROOM && fireLevel > .3 && crackT <= 0) { sfx.crackle(); crackT = rnd(.05, .22); }   // fire crackle
   }
   // HUD
   const target = iceLeft(); shown += (target - shown) * Math.min(1, dt * 22); if (Math.abs(shown - target) < 1) shown = target;
