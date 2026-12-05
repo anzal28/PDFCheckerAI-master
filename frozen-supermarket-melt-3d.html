@@ -105,10 +105,10 @@
   #lvlName{font-size:clamp(14px,1.6vw,21px);line-height:1.05;margin-top:2px;transition:color .3s}
   #ctrl{top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + 26px)}
   #alerts{left:50%;top:calc(clamp(20px,2.3vw,30px) + clamp(14px,1.6vw,21px) + clamp(30px,3.6vw,46px) + clamp(60px,8.2vw,106px) + clamp(70px,8vw,110px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
-  #alerts #lvlCount{display:none;text-align:center;pointer-events:none}
-  #cdTitle{font-size:38px;color:#fff;line-height:1}
-  #cdNum{font-size:100px;color:#ffe45c;line-height:1}
-  #cdSub{font-size:20px;color:#fff;-webkit-text-stroke:.03em currentColor}
+  #alerts #lvlCount{display:none;text-align:center;pointer-events:none;margin-top:clamp(24px,5vw,60px)}
+  #cdTitle{font-size:clamp(40px,8vw,84px);color:#fff;line-height:1;white-space:nowrap}
+  #cdNum{font-size:clamp(150px,34vw,360px);color:#fff;line-height:.95;white-space:nowrap}
+  #cdSub{display:none;font-size:20px;color:#fff;-webkit-text-stroke:.03em currentColor}
   #alerts #galaxyBanner{position:static;transform:none;animation:none;display:none;text-align:center;padding:6px 20px;background:none;border:none}
   #alerts #galaxyBanner.urgent{background:none;border:none}
   #gbBig{font-size:66px;color:#d8b8ff}
@@ -164,7 +164,7 @@
   <div id="testBody"></div>
 </div>
 <div id="feed" class="hud"></div>
-<div id="alerts" class="hud"><div id="lvlCount"><div id="cdTitle">LEVEL COMPLETE IN</div><div id="cdNum">15</div><div id="cdSub">Gifts can still add ice or reset you!</div></div><div id="galaxyBanner"><div class="big" id="gbBig"></div><div class="sm" id="gbSm"></div></div></div>
+<div id="alerts" class="hud"><div id="lvlCount"><div id="cdTitle">FINISHING IN</div><div id="cdNum">15</div><div id="cdSub"></div></div><div id="galaxyBanner"><div class="big" id="gbBig"></div><div class="sm" id="gbSm"></div></div></div>
 <div id="titleCard" class="hud"><div id="tcNum"></div><div id="tcName"></div></div>
 <div id="fade" class="hud"></div>
 <div id="msg" class="hud"></div>
@@ -1635,7 +1635,7 @@ function updateLevel(dt, target) {
   } else if (lv.state === 'count') {
     if (target > 0) { lv.state = 'play'; $('lvlCount').style.display = 'none'; feed('⏱ Countdown cancelled — ice is back!', 'freeze'); }
     else {
-      const before = Math.ceil(lv.cd); lv.cd -= dt; const s = Math.max(0, Math.ceil(lv.cd)); $('cdNum').textContent = s; $('cdNum').style.color = s <= 5 ? '#ff7a7a' : '#ffe45c';
+      const before = Math.ceil(lv.cd); lv.cd -= dt; const s = Math.max(0, Math.ceil(lv.cd)); $('cdNum').textContent = s; $('cdNum').style.color = '#fff';
       if (s !== before && s <= 5 && s > 0) sfx.tick(s <= 2);
       if (lv.cd <= 0) completeLevel();
     }
@@ -1648,7 +1648,7 @@ function updateLevel(dt, target) {
     lv.t -= dt; fade.style.opacity = Math.max(0, lv.t) / .9; if (lv.t <= 0) { lv.state = 'play'; fade.style.opacity = 0; }
   }
 }
-[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 3, 4], ['#jailTxt', 5, 6], ['#cdTitle', 4, 5], ['#cdNum', 6, 8], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
+[['#counter .lbl', 4, 5], ['#count', 5, 7], ['#lvlNum', 3, 4], ['#lvlName', 3, 3], ['#msg', 7, 9], ['#pop', 3, 4], ['#jailTxt', 5, 6], ['#cdTitle', 5, 6], ['#cdNum', 8, 10], ['#cdSub', 2, 2], ['#gbBig', 5, 6], ['#gbSm', 2, 2], ['#saveTxt', 8, 10], ['#saveNum', 9, 12], ['#tcNum', 6, 8], ['#tcName', 5, 6]]
   .forEach(([sel, r, d]) => { const el = document.querySelector(sel); if (el) el.style.textShadow = outlineShadow(r, '#000', d); });
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
