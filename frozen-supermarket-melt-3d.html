@@ -1191,14 +1191,14 @@ function updatePlayer(dt) {
     const tx = (cs * ix + sn * iz) / l * sp, tz = (-sn * ix + cs * iz) / l * sp, k = Math.min(1, dt * (ROBOT ? 6 : 10));
     P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k; P.x += P.vx * dt; P.z += P.vz * dt;
     for (const o of obstacles) {
-      const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : .42;
+      const cx = clamp(P.x, o.x0, o.x1), cz = clamp(P.z, o.z0, o.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz, r = ROBOT ? .27 : BROOM ? .42 : .2;
       if (d2 < r * r) {
         if (d2 > 1e-6) { const d = Math.sqrt(d2); P.x = cx + dx / d * r; P.z = cz + dz / d * r; }
         else { const ex = Math.min(P.x - o.x0, o.x1 - P.x), ez = Math.min(P.z - o.z0, o.z1 - P.z); if (ex < ez) P.x += (P.x - o.x0 < o.x1 - P.x ? -1 : 1) * (ex + r); else P.z += (P.z - o.z0 < o.z1 - P.z ? -1 : 1) * (ez + r); }
       }
     }
   }
-  const wm = ROBOT ? .32 : .6; P.x = clamp(P.x, -HX + wm, HX - wm); P.z = clamp(P.z, -HZ + wm, HZ - wm);
+  const wm = ROBOT ? .32 : BROOM ? .6 : .28; P.x = clamp(P.x, -HX + wm, HX - wm); P.z = clamp(P.z, -HZ + wm, HZ - wm);
   const spd = Math.hypot(P.vx, P.vz); P.bob += dt * (3 + spd * 1.6) * (spd > .3 ? 1 : 0);
   P.y = lerp(P.y, auto ? AUTO_H : (BROOM ? 2.3 : 1.7), Math.min(1, dt * 3));
   if (!ROBOT && !BROOM && spd > 1) { stepD += spd * dt; if (stepD > 1.7) { stepD = 0; sfx.step(); } }
