@@ -1164,6 +1164,11 @@ function updateRobot(dt) {
   return removed;
 }
 
+const camSm = { yaw: null, pitch: null };
+function smoothLook(dt) {
+  if (camSm.yaw === null || Math.abs(P.yaw - camSm.yaw) > 1.2 || Math.abs(P.pitch - camSm.pitch) > .8) { camSm.yaw = P.yaw; camSm.pitch = P.pitch; }
+  const k = 1 - Math.exp(-Math.min(dt, .05) * 26); camSm.yaw += (P.yaw - camSm.yaw) * k; camSm.pitch += (P.pitch - camSm.pitch) * k;
+}
 let wasFiring = false, puffT = 0, meltAcc = 0, meltT = 0, fireLatch = true, fireLevel = 0, jailT = 0, jailAnim = 0, jailShake = 0, recoil = 0;
 const canFire = () => jailT <= 0 && started;
 const Z_NEG = new THREE.Vector3(0, 0, -1), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), nozzle = new THREE.Vector3(), aim = new THREE.Vector3(), fwd = new THREE.Vector3(), dirv = new THREE.Vector3();
@@ -1226,9 +1231,9 @@ function updateTorch(dt) {
   robotG.visible = ROBOT; torchG.visible = !ROBOT && !BROOM; broomG.visible = BROOM; handleLo.visible = handleGrip.visible = BROOM;
   if (ROBOT) return updateRobot(dt); if (BROOM) return updateBroom(dt);
   // camera
-  const sh = 0, cr = P.pitch;
-  camera.position.set(P.x + (Math.random() - .5) * sh, P.y, P.z);
-  camera.rotation.set(cr, P.yaw + (Math.random() - .5) * sh, 0);
+  smoothLook(dt);
+  camera.position.set(P.x, P.y, P.z);
+  camera.rotation.set(camSm.pitch, camSm.yaw, 0);
   camera.updateMatrixWorld(true);
   // aim point (where the crosshair hits the floor)
   camera.getWorldDirection(fwd);
@@ -1571,7 +1576,7 @@ $('start').onclick = () => { started = true; showTitle(); $('start').style.displ
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; });
 addEventListener('mousemove', e => {
   if (!locked || !started || auto) return;
-  P.yaw -= e.movementX * .0022; P.pitch = clamp(P.pitch - e.movementY * .0022, -1.5, 1.3); swayX = clamp(swayX - e.movementX, -40, 40); swayY = clamp(swayY - e.movementY, -40, 40);
+  const mx = clamp(e.movementX, -90, 90), my = clamp(e.movementY, -90, 90); P.yaw -= mx * .0022; P.pitch = clamp(P.pitch - my * .0022, -1.5, 1.3); swayX = clamp(swayX - e.movementX, -40, 40); swayY = clamp(swayY - e.movementY, -40, 40);
 });
 addEventListener('mousedown', e => {
   if (!started) return; initAudio();
@@ -1657,7 +1662,7 @@ function frame(now) {
   mistT = 0;
   const removed = updateTorch(dt);
   updateEnts(dt); runPools(); updateGalaxy(dt, now);
-  if (iceDirty) updateIceTextures();   // refresh every frame, only when the ice changed
+  texAcc += dt; if (iceDirty && texAcc >= 1 / 40) { updateIceTextures(); texAcc = 0; }   // refresh every frame, only when the ice changed
   // sparkle glints on fresh ice
   sparkT += dt; if (sparkT > .05) { sparkT = 0; const c = pickCell(true); if (c) addP.emit(c.x, .3, c.z, 0, .1, 0, rnd(.5, .9), .16, .02, 1, 1, 1, .7, .9, 1, 1, 0, 0); }
   addP.update(dt); steamP.update(dt); dropP.update(dt);
