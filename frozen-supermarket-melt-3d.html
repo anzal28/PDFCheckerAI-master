@@ -170,7 +170,7 @@
 <div id="msg" class="hud"></div>
 <div id="pop" class="hud"></div>
 <div id="jailTxt" class="hud"></div>
-<div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · A auto-sweep · 1-9 test gifts · Esc frees mouse</div>
+<div id="keys" class="hud">WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · A auto-sweep · Esc frees mouse</div>
 <div id="start" class="hud">
   <h1>🧊 FROZEN SUPERMARKET MELT 🔥</h1>
   <p>Sweep the ice away with your broom before the viewers freeze it back!</p>
@@ -1516,7 +1516,7 @@ $('saveImg').src = GIFT_IMG || 'data:image/webp;base64,UklGRm4cAABXRUJQVlA4WAoAA
 function startGalaxy() { if (galaxy) { feed('🌌 Galaxy already counting down!', 'galaxy'); return; } galaxy = { t: 60 }; lastSec = 99; sfx.galaxy(); $('saveNum').textContent = 60; $('saveOv').classList.remove('urgent'); $('saveOv').style.display = 'flex'; addShake(.4); }
 function cancelGalaxy() {
   if (!galaxy) { feed('🍉 No Galaxy to cancel', 'save'); return; }
-  galaxy = null; $('saveOv').style.display = 'none'; sfx.cancel(); showMsg('🍉 GALAXY CANCELLED!', '#4be28a', 2.6);
+  galaxy = null; $('saveOv').style.display = 'none'; sfx.cancel();
   for (let i = 0; i < 120; i++) addP.emit(P.x + rnd(-6, 6), rnd(1, 4.5), P.z + rnd(-6, 6), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.8, 1.6), .25, .05, .5, 1, .6, .2, 1, .4, .9, 0, .5);
 }
 function resetIce() { lv.ms = 0; wave = { r: 0 }; flashA = .3; poolMelt = poolFreeze = 0; ents.forEach(e => e.sp && killSprite(e.sp)); ents.length = 0; sfx.reset(); addShake(1); showMsg('LEVEL RESET!', '#d8b8ff', 2.8); }
@@ -1573,8 +1573,8 @@ function onGift(giftName, user) {
   g.run();
 }
 $('legendRows').innerHTML = GIFTS.map(g => `<div class="lg ${g.cls}"><span class="ic">${g.icon}</span><span class="nm">${g.name}</span><span class="ef">${g.eff}</span></div>`).join('') + '<div class="lg freeze"><span class="ic">❤️</span><span class="nm">Follow</span><span class="ef">+250 ICE</span></div>';
-GIFTS.forEach((g, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${g.icon} ${g.name}`; b.onclick = e => { initAudio(); onGift(g.name, 'Test'); e.stopPropagation(); }; $('testBody').appendChild(b); });
-{ const b = document.createElement('button'); b.textContent = '0 ❤️ Follow'; b.onclick = e => { initAudio(); onFollow('Test'); e.stopPropagation(); }; $('testBody').appendChild(b); const h = document.createElement('div'); h.id = 'testHint'; h.textContent = 'Number keys 0-9 also trigger these while playing.'; $('testBody').appendChild(h); }
+GIFTS.forEach((g, i) => { const b = document.createElement('button'); b.textContent = `${g.icon} ${g.name}`; b.onclick = e => { initAudio(); onGift(g.name, 'Test'); e.stopPropagation(); }; $('testBody').appendChild(b); });
+{ const b = document.createElement('button'); b.textContent = '❤️ Follow'; b.onclick = e => { initAudio(); onFollow('Test'); e.stopPropagation(); }; $('testBody').appendChild(b); }
 $('testHead').onclick = e => { const o = $('test').classList.toggle('open'); $('testArrow').textContent = o ? '▾' : '▸'; e.stopPropagation(); };
 
 /* =====================================================================
@@ -1599,8 +1599,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.repeat) fireLatch = !fireLatch;
   if (e.code === 'KeyV' && !e.repeat) { const m = BROOM ? 'robot' : ROBOT ? 'torch' : 'broom'; ROBOT = m === 'robot'; BROOM = m === 'broom'; fireLatch = true; P.pitch = modePitch(); camS.on = false; camera.fov = viewCam.fov = ROBOT ? 70 : 75; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); $('keys').textContent = hintText(); }
   if (e.code === 'KeyM' && !e.repeat) { setMuted(!muted); }
-  if (e.code === 'Digit0' && !e.repeat) onFollow('Test');
-  if (/^Digit[1-9]$/.test(e.code) && !e.repeat) { const g = GIFTS[+e.code.slice(5) - 1]; if (g) onGift(g.name, 'Test'); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
@@ -1661,7 +1659,7 @@ function updateLevel(dt, target) {
 loadLevel(0);
 let texAcc = 0, mistT = 0, last = performance.now(), shown = MAX_ICE, sparkT = 0, cleared = false, prevTarget = MAX_ICE, trend = 0, crackT = 0;
 function modePitch() { return ROBOT ? -.55 : BROOM ? -.52 : -.4; }
-function hintText() { return BROOM ? 'WASD move · Mouse looks · F stop/start sweeping · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V swap tool · 1-9 test gifts · M mute · Esc frees mouse'; }
+function hintText() { return BROOM ? 'WASD move · Mouse looks · F stop/start sweeping · Shift sprint · Q auto-sweep · V swap tool · M mute · Esc frees mouse' : ROBOT ? 'WASD drive · Mouse turns the camera · F stop/start cleaning · Shift sprint · Q auto-sweep · V swap tool · M mute · Esc frees mouse' : 'WASD move · Mouse look · Hold LMB / Space = FIRE (F = keep firing) · Shift sprint · Q auto-sweep · V swap tool · M mute · Esc frees mouse'; }
 $('keys').textContent = hintText();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
