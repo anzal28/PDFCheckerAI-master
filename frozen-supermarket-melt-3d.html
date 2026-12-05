@@ -1355,7 +1355,7 @@ function playMelon() { if (!AC) return; if (!melonBuf) { loadSongs(); return; } 
 let boomBuf = null;
 function loadBoom() { if (boomBuf || !AC) return; try { const bin = atob(BOOM_B64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); AC.decodeAudioData(u8.buffer, b => { boomBuf = b; }, () => {}); } catch (e) {} }
 let curSnd = null;
-function playBoom() { if (!AC) return; if (!boomBuf) { loadBoom(); return; } try { curSnd && curSnd.stop(); } catch (e) {} const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = boomBuf; g.gain.value = 1; s.connect(g); g.connect(master); s.start(); curSnd = s; }
+function playBoom() { if (!AC) return; if (!boomBuf) { loadBoom(); return; } try { curSnd && curSnd.stop(); } catch (e) {} const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = boomBuf; g.gain.value = 2.6; const lim = AC.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .12; s.connect(g); g.connect(lim); lim.connect(master); s.start(); curSnd = s; }
 let followBuf = null;
 function loadFollow() { if (followBuf || !AC) return; try { const bin = atob(FOLLOW_B64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); AC.decodeAudioData(u8.buffer, b => { followBuf = b; }, () => {}); } catch (e) {} }
 function playFollow() { if (!AC) return; if (!followBuf) { loadFollow(); return; } const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = followBuf; g.gain.value = .9; s.connect(g); g.connect(master); s.start(); }
