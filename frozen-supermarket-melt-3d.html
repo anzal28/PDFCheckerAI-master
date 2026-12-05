@@ -1635,8 +1635,7 @@ function completeLevel() {
 function updateLevel(dt, target) {
   const fade = $('fade');
   if (lv.state === 'play') {
-    if (target > 0 && target < UNIT * 40) poolMelt += 2500 * dt;           // sweep up the last crumbs
-    if (target > 0 && target < 60) { for (let i = 0; i < N; i++) if (ice[i] > 0) setIce(i, 0); target = 0; }   // a few specks left over (even unreachable ones) count as clean
+    if (target > 0 && target < 30) { for (let i = 0; i < N; i++) if (ice[i] > 0) setIce(i, 0); target = 0; }   // a few specks left over (even unreachable ones) count as clean
     if (target === 0) { lv.state = 'count'; lv.cd = 15; $('lvlCount').style.display = 'block'; sfx.tick(false); }
   } else if (lv.state === 'count') {
     if (target > 0) { lv.state = 'play'; $('lvlCount').style.display = 'none'; feed('⏱ Countdown cancelled — ice is back!', 'freeze'); }
