@@ -1557,6 +1557,7 @@ const GIFTS = [
   { key: 'festenergy',     name: 'Fest Energy',     eff: '+50K ICE',  icon: '⛄', cls: 'freeze', col: '#ff4d52', pop: '+50,000',  run: () => squares(50000, false, 3) },
   { key: 'galaxy',         name: 'Galaxy',          eff: '60s → RESET', icon: '🌌', cls: 'galaxy', col: '#b48cff', pop: '60s TO RESET!', run: startGalaxy },
   { key: 'watermelonlove', name: 'Watermelon Love', eff: 'SAVE', icon: '🍉', cls: 'save',   col: '#4be28a', pop: 'SAVED!',   run: cancelGalaxy },
+  { key: '1klikes',        name: '1K Likes',        eff: '-5K ICE',   icon: '👍', cls: 'melt',   col: '#4dff7a', pop: '-5,000',   run: () => squares(5000, true, 1) },
   { key: 'meteorshower',   name: 'Meteor Shower',   eff: '-500K ICE', icon: '☄️', cls: 'melt',   col: '#4dff7a', pop: '-500,000', run: () => squares(500000, true, 8) },
   { key: 'festshowtime',   name: 'Fest Showtime',   eff: '+500K ICE', icon: '❄️', cls: 'freeze', col: '#ff4d52', pop: '+500,000', run: () => squares(500000, false, 8) },
 ];
@@ -1607,10 +1608,17 @@ addEventListener('blur', () => { keys.clear(); mouseDown = false; });
    TIKFINITY WEBSOCKET
    ===================================================================== */
 function whoOf(d) { if (!d) return ''; const u = d.user || {}; return String(d.nickname || d.uniqueId || u.nickname || u.uniqueId || d.userName || d.username || d.displayName || '').trim(); }
+let likeAcc = 0;
+function addLikes(n) {   // every 1,000 likes removes 5K ice
+  likeAcc += Math.max(0, n); let k = 0;
+  while (likeAcc >= 1000 && k < 10) { likeAcc -= 1000; k++; onGift('1K Likes', 'LIKES'); }
+  if (likeAcc >= 1000) likeAcc = likeAcc % 1000;
+}
 function handleTikFinity(m) {
   if (!m || !m.event) return; const d = m.data || {};
   if (m.event === 'gift' && d.giftName) onGift(d.giftName, whoOf(d));
   else if (m.event === 'follow') onFollow(whoOf(d));
+  else if (m.event === 'like') addLikes(+d.likeCount || 1);
 }
 function setStatus(s) { const el = $('status'); el.className = s; el.textContent = '● TikFinity: ' + s; }
 function connect() {
