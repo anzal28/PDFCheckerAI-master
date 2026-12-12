@@ -769,7 +769,7 @@ $('legendRows').innerHTML=LEG.map(([k])=>{const g=GIFTS[k];return'<div class="lg
 {const tb=$('testBody');const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume();f()};tb.appendChild(b)};for(const[k]of LEG)mk(GIFTS[k].ic+' '+GIFTS[k].ef,()=>onGift(k,'TestViewer'));mk('👍 5K likes',()=>onLike(5000));mk('➕ Follow',()=>onFollow('TestFollower'));mk('⏭ Next level',()=>gotoLevel(LEVEL+1));$('testHead').onclick=()=>$('test').classList.toggle('open')}
 function onGift(k,who){const g=GIFTS[k];if(!g)return;toast(g.ic+' '+(who||'Someone')+' sent '+g.nm,'#ffd54a');g.run(who)}
 let likeAcc=0;function onLike(n){likeAcc+=n;while(likeAcc>=5000){likeAcc-=5000;addDist(-5000,'LIKES','#7fe0ff','','rizz')}}
-function doSlap(who,label){distLeft=clamp(distLeft+100,0,START_DIST*3);slapOwe=Math.min(4,slapOwe+2);const n=$('distN');n.className='num up';setTimeout(()=>n.className='num',900);popup('👋 SLAP +100 M',who,'#ff6b6b',()=>{});slapQ++;slapNames.push(String(who||'').slice(0,18).toUpperCase())}
+function doSlap(who,label){if(gate){if(!gate.open&&gate.cd!==null){gate.cd=15;gateTex(gate)}}else distLeft=clamp(distLeft+100,0,START_DIST*3);slapOwe=Math.min(4,slapOwe+2);const n=$('distN');n.className='num up';setTimeout(()=>n.className='num',900);popup('SLAPPED BY '+String(who||'SOMEONE').slice(0,18).toUpperCase(),'','#ff6b6b',()=>{});slapQ++;slapNames.push(String(who||'').slice(0,18).toUpperCase())}
 function onFollow(who){if(noFollowT>0)return;doSlap(who,'FOLLOW')}
 let ws=null;function connect(){const st=$('status');st.className='hud connecting';st.textContent='● TikFinity: connecting…';try{ws=new WebSocket(WS_URL)}catch(e){setTimeout(connect,4000);return}
  ws.onopen=()=>{st.className='hud connected';st.textContent='● TikFinity connected'};ws.onclose=()=>{st.className='hud disconnected';st.textContent='● TikFinity offline';setTimeout(connect,4000)};ws.onerror=()=>{};
@@ -833,7 +833,7 @@ function update(dt){
    ensureChunks(true);
    if(k>=1){skip=null;skipRot=0;air=.3;vAir=-3;$('warp').style.opacity=0;shake=Math.max(shake,.5);for(let i=0;i<10;i++)puff(P.x+(Math.random()-.5)*4,P.y+.3,P.z,(Math.random()-.5)*7,2,(Math.random()-.5)*7,1,4.5,1,.6)}}
   if(!skip&&(air>0||vAir>0)){vAir-=22*dt;air+=vAir*dt;if(air<=0){air=0;if(vAir<-6){sfx.land();shake+=.3;for(let i=0;i<8;i++)puff(P.x+(Math.random()-.5)*3,P.y+.2,P.z,(Math.random()-.5)*5,1.5,(Math.random()-.5)*5,1,3.5,.9,.5)}vAir=0}}
-  distLeft-=speed*DISP*dt;
+  if(speed<0)speed=0;distLeft-=speed*DISP*dt;
   if(slapBack>0&&!skip){const m=Math.min(slapBack,dt*14),ms=Math.min(m,s);slapBack-=m;s-=ms;invuln=Math.max(invuln,.3);speed*=Math.max(0,1-dt*4)}
   if(distLeft<=0){distLeft=0;if(!gate)startGate()}
   if(gate){const G=gate,m=$('msg');
@@ -964,7 +964,7 @@ $('start').addEventListener('click',()=>{initAudio();if(AC&&AC.state==='suspende
 resetRun();
 let lastT=performance.now();
 let lastRaf=0;function loop(now){requestAnimationFrame(loop);lastRaf=now;frame(now)}
-function frame(now){const dt=Math.min(.05,(now-lastT)/1000);lastT=now;if(!started){time+=dt;if(todLock===null)advTOD(dt);const zz=-s;P.x=roadX(zz);P.y=roadY(zz);P.z=zz;P.yaw=roadYaw(zz);player.g.position.set(P.x,P.y,P.z);player.g.rotation.set(0,P.yaw,0);applyTOD();sky.position.set(P.x,P.y,P.z);for(const c of clouds){const u=c.userData;c.position.set(P.x+Math.cos(u.a)*u.r,P.y+u.y,P.z+Math.sin(u.a)*u.r)}camPos.set(P.x+7,P.y+2.6+Math.sin(time*.3)*.3,P.z+10);camera.position.copy(camPos);camera.lookAt(P.x,P.y+1,P.z);ensureChunks(false);pumpBuild()}else update(dt);renderer.render(scene,camera)}
+function frame(now){if(now<=lastT)return;const dt=Math.min(.05,(now-lastT)/1000);lastT=now;if(!started){time+=dt;if(todLock===null)advTOD(dt);const zz=-s;P.x=roadX(zz);P.y=roadY(zz);P.z=zz;P.yaw=roadYaw(zz);player.g.position.set(P.x,P.y,P.z);player.g.rotation.set(0,P.yaw,0);applyTOD();sky.position.set(P.x,P.y,P.z);for(const c of clouds){const u=c.userData;c.position.set(P.x+Math.cos(u.a)*u.r,P.y+u.y,P.z+Math.sin(u.a)*u.r)}camPos.set(P.x+7,P.y+2.6+Math.sin(time*.3)*.3,P.z+10);camera.position.copy(camPos);camera.lookAt(P.x,P.y+1,P.z);ensureChunks(false);pumpBuild()}else update(dt);renderer.render(scene,camera)}
 requestAnimationFrame(loop);
 /* keep running when the tab/window is in the background (rAF is paused there) */
 {const bg=()=>{const n=performance.now();if(n-lastRaf>90&&n-lastT>14)frame(n)};try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));w.onmessage=bg}catch(e){setInterval(bg,16)}}
