@@ -157,7 +157,15 @@ function T-PowerPlan {
         $out = (powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1) -join ' '
         if ($out -match '([0-9a-fA-F]{8}-[0-9a-fA-F\-]{27})') { $guid = $Matches[1]; $script:Backup.CreatedPlan = $guid }
     }
-    if ($guid) { powercfg /setactive $guid | Out-Null; Log 'Power plan: Ultimate Performance active.' }
+    if ($guid) {
+        # no core parking, CPU never drops below full speed (only inside our own plan, deleted on Undo)
+        foreach ($v in 'CPMINCORES', 'PROCTHROTTLEMIN') {
+            powercfg /setacvalueindex $guid SUB_PROCESSOR $v 100 2>&1 | Out-Null
+            powercfg /setdcvalueindex $guid SUB_PROCESSOR $v 100 2>&1 | Out-Null
+        }
+        powercfg /setactive $guid | Out-Null
+        Log 'Power plan: Ultimate Performance active, CPU core parking off, minimum CPU speed 100%.'
+    }
     else { powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>&1 | Out-Null; Log 'Power plan: High Performance active (Ultimate not available on this PC).' }
 }
 
@@ -426,7 +434,7 @@ function New-Check($group, [string]$text, [string]$help, [bool]$on, [scriptblock
 
 $g1 = New-Group 'WINDOWS' 18 82 336 300
 New-Check $g1 'Create a restore point first' 'Makes a Windows restore point before changing anything.' $true { T-RestorePoint } 0 | Out-Null
-New-Check $g1 'Ultimate Performance power plan' 'Stops the CPU from downclocking and parking cores. Uses more power (plug laptops in).' $true { T-PowerPlan } 1 | Out-Null
+New-Check $g1 'Ultimate Performance power plan' 'Ultimate Performance plan with core parking off and the CPU kept at full speed. Uses more power and heat (plug laptops in).' $true { T-PowerPlan } 1 | Out-Null
 New-Check $g1 'Game Mode on' 'Windows gives the game priority and pauses updates while you play.' $true { T-GameMode } 2 | Out-Null
 New-Check $g1 'Game Bar background recording off' 'Stops Xbox Game Bar from recording in the background, which costs FPS.' $true { T-GameDVR } 3 | Out-Null
 New-Check $g1 'Game scheduling priority' 'Gives games a bigger share of CPU and GPU time over background tasks.' $true { T-Scheduling } 4 | Out-Null
@@ -468,7 +476,7 @@ $tip.SetToolTip($script:PerfBox, 'Switches Fortnite to Performance mode: big FPS
 $g2.Controls.Add($script:PerfBox)
 
 $note = New-Object Windows.Forms.Label
-$note.Text = "In game also turn on:`n  NVIDIA Reflex: On + Boost`n  Window mode: Fullscreen"
+$note.Text = "In game also turn on:`n  NVIDIA Reflex: On + Boost`n  Window mode: Fullscreen`nNVIDIA Control Panel > Manage 3D settings`n  > Power management: Prefer max performance"
 $note.ForeColor = $dim; $note.AutoSize = $true
 $note.Location = New-Object Drawing.Point(14, 200)
 $g2.Controls.Add($note)

@@ -17,7 +17,8 @@ A Windows restore point is also made the first time you apply (if System Restore
 
 WHAT IT CHANGES
 Windows
-- Ultimate Performance power plan (CPU stays at full speed; plug laptops in)
+- Ultimate Performance power plan, CPU core parking off, CPU kept at full speed
+  (more power and heat; plug laptops in)
 - Game Mode on
 - Xbox Game Bar background recording off
 - Games get higher CPU/GPU scheduling priority
@@ -59,6 +60,18 @@ For the lowest delay also do this in Fortnite:
 - NVIDIA Reflex Low Latency: On + Boost
 - Window Mode: Fullscreen
 - Frame cap = your monitor's refresh rate
+- NVIDIA Control Panel > Manage 3D settings > Program settings > Fortnite >
+  Power management mode: Prefer maximum performance
 And keep your graphics driver up to date.
+
+TWEAKS LEFT OUT ON PURPOSE (placebo or risky)
+- Nagle's algorithm: only affects TCP; Fortnite gameplay uses UDP, so no effect.
+- DNS 1.1.1.1: only speeds up looking up web addresses, not in-game ping.
+- NIC buffers 2048: bigger buffers can even add a little delay; no ping gain.
+- Killing services: tiny gain on modern PCs, and can break Wi-Fi, Bluetooth,
+  printing, Windows Update or the Xbox app.
+- Timer resolution: Fortnite already sets its own timer; no real gain.
+- Engine.ini "competitive" tweaks: Fortnite ignores most of them, and ones that
+  change visuals can break Epic's rules.
 
 Log and backups are saved in C:\ProgramData\FrameForgeFN
