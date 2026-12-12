@@ -252,7 +252,10 @@ function T-Background {
 
 function T-Transparency {
     Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency' 0
-    Log 'Windows transparency effects off.'
+    Set-Reg 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '0' 'String'
+    Set-Reg 'HKCU:\Control Panel\Desktop\WindowMetrics' 'MinAnimate' '0' 'String'
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'TaskbarAnimations' 0
+    Log 'Snappier Windows: no menu delay, window/taskbar animations and transparency off (sign out or restart to see it).'
 }
 
 function T-CleanTemp {
@@ -393,6 +396,13 @@ function Test-MyPC {
         }
     } catch { Log 'GPU: could not read.' }
     try {
+        $hzNow = (Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object CurrentRefreshRate | Measure-Object CurrentRefreshRate -Maximum).Maximum
+        if ($hzNow) {
+            Log "Monitor: running at $hzNow Hz."
+            if ($hzNow -le 60) { Log '  ! 60 Hz. If your monitor is 120/144/240 Hz, set it in Settings > System > Display > Advanced display > Refresh rate, and use a DisplayPort or HDMI 2.0+ cable.' }
+        }
+    } catch { }
+    try {
         $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue
         if ($bat) {
             if ($bat.BatteryStatus -eq 1) { Log 'Laptop: running on BATTERY. Plug in the charger: laptops slow down a lot on battery.' }
@@ -497,7 +507,7 @@ New-Check $g1 'Game scheduling priority' 'Gives games a bigger share of CPU and 
 New-Check $g1 'Mouse acceleration off' 'Turns off Enhance pointer precision so aim is 1:1 with your hand.' $true { T-Mouse } 5 | Out-Null
 New-Check $g1 'Clean temp files' 'Deletes temporary files. Files that are in use are skipped.' $true { T-CleanTemp } 6 | Out-Null
 New-Check $g1 'Block background Store apps' 'Stops Microsoft Store apps running in the background. Some app notifications may stop.' $false { T-Background } 7 | Out-Null
-New-Check $g1 'Transparency effects off' 'Small saving on weaker PCs; the taskbar and Start menu become solid.' $false { T-Transparency } 8 | Out-Null
+New-Check $g1 'Snappier Windows' 'Menus open instantly, window and taskbar animations off, transparency off. Windows feels faster; the game itself is not affected.' $false { T-Transparency } 8 | Out-Null
 New-Check $g1 'Widgets and Copilot off' 'Stops Widgets and Copilot running in the background. You can turn them back on with Undo all.' $false { T-WidgetsCopilot } 10 | Out-Null
 New-Check $g1 'Hardware GPU scheduling on' 'Can lower latency on newer GPUs; on some PCs it makes things worse. Needs a restart. Test it.' $false { T-HAGS } 9 | Out-Null
 

@@ -25,7 +25,8 @@ Windows
 - Mouse acceleration off (1:1 aim)
 - Cleans temp files
 - USB power saving off (stops mouse/controller hiccups)
-- Optional: block background Store apps, transparency off, Widgets and Copilot off,
+- Optional: block background Store apps, snappier Windows (no menu delay,
+  animations and transparency off), Widgets and Copilot off,
   hardware GPU scheduling
 Fortnite
 - Fortnite starts with High CPU priority
@@ -47,6 +48,7 @@ CHECK MY PC button (read-only, changes nothing)
 - Tells you if your RAM is running slower than it should (XMP/EXPO off in BIOS)
 - Warns if you only have one RAM stick (single channel costs a lot of FPS)
 - Shows how old your graphics driver is
+- Warns if your monitor is stuck at 60 Hz
 - Warns if your laptop is on battery or your disk is nearly full
 
 ABOUT PING
@@ -71,6 +73,8 @@ For the lowest delay also do this in Fortnite:
 - Frame cap = your monitor's refresh rate
 - NVIDIA Control Panel > Manage 3D settings > Program settings > Fortnite >
   Power management mode: Prefer maximum performance
+- AMD cards: turn on Radeon Anti-Lag in AMD Adrenalin
+- Mouse: set polling rate to 1000 Hz (or higher) in your mouse's software
 And keep your graphics driver up to date.
 
 TWEAKS LEFT OUT ON PURPOSE (placebo or risky)
