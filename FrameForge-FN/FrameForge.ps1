@@ -159,12 +159,14 @@ function T-PowerPlan {
     }
     if ($guid) {
         # no core parking, CPU never drops below full speed (only inside our own plan, deleted on Undo)
+        powercfg /setacvalueindex $guid 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>&1 | Out-Null
+        powercfg /setdcvalueindex $guid 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>&1 | Out-Null
         foreach ($v in 'CPMINCORES', 'PROCTHROTTLEMIN') {
             powercfg /setacvalueindex $guid SUB_PROCESSOR $v 100 2>&1 | Out-Null
             powercfg /setdcvalueindex $guid SUB_PROCESSOR $v 100 2>&1 | Out-Null
         }
         powercfg /setactive $guid | Out-Null
-        Log 'Power plan: Ultimate Performance active, CPU core parking off, minimum CPU speed 100%.'
+        Log 'Power plan: Ultimate Performance active, CPU core parking off, minimum CPU speed 100%, USB power saving off.'
     }
     else { powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>&1 | Out-Null; Log 'Power plan: High Performance active (Ultimate not available on this PC).' }
 }
@@ -211,6 +213,17 @@ function T-FSO {
     if (-not $exe) { Log 'Fullscreen optimizations skipped: Fortnite install not found.'; return }
     Set-Reg 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers' $exe '~ DISABLEDXMAXIMIZEDWINDOWEDMODE' 'String'
     Log 'Fullscreen optimizations off for Fortnite.'
+}
+
+function T-WidgetsCopilot {
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0
+    Set-Reg 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 1
+    Log 'Widgets and Copilot turned off (they run in the background).'
+}
+
+function T-MPO {
+    Set-Reg 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' 5
+    Log 'Multi-Plane Overlay off (restart needed).'
 }
 
 function T-HAGS {
@@ -433,7 +446,7 @@ $accent = [Drawing.Color]::FromArgb(140, 90, 255); $fg = [Drawing.Color]::FromAr
 
 $form = New-Object Windows.Forms.Form
 $form.Text = $AppName
-$form.ClientSize = New-Object Drawing.Size(720, 830)
+$form.ClientSize = New-Object Drawing.Size(720, 860)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -475,9 +488,9 @@ function New-Check($group, [string]$text, [string]$help, [bool]$on, [scriptblock
     $group.Controls.Add($c); $script:Checks += $c; return $c
 }
 
-$g1 = New-Group 'WINDOWS' 18 82 336 300
+$g1 = New-Group 'WINDOWS' 18 82 336 330
 New-Check $g1 'Create a restore point first' 'Makes a Windows restore point before changing anything.' $true { T-RestorePoint } 0 | Out-Null
-New-Check $g1 'Ultimate Performance power plan' 'Ultimate Performance plan with core parking off and the CPU kept at full speed. Uses more power and heat (plug laptops in).' $true { T-PowerPlan } 1 | Out-Null
+New-Check $g1 'Ultimate Performance power plan' 'Ultimate Performance plan with core parking off, CPU kept at full speed and USB power saving off (stops mouse/controller hiccups). Uses more power and heat (plug laptops in).' $true { T-PowerPlan } 1 | Out-Null
 New-Check $g1 'Game Mode on' 'Windows gives the game priority and pauses updates while you play.' $true { T-GameMode } 2 | Out-Null
 New-Check $g1 'Game Bar background recording off' 'Stops Xbox Game Bar from recording in the background, which costs FPS.' $true { T-GameDVR } 3 | Out-Null
 New-Check $g1 'Game scheduling priority' 'Gives games a bigger share of CPU and GPU time over background tasks.' $true { T-Scheduling } 4 | Out-Null
@@ -485,21 +498,23 @@ New-Check $g1 'Mouse acceleration off' 'Turns off Enhance pointer precision so a
 New-Check $g1 'Clean temp files' 'Deletes temporary files. Files that are in use are skipped.' $true { T-CleanTemp } 6 | Out-Null
 New-Check $g1 'Block background Store apps' 'Stops Microsoft Store apps running in the background. Some app notifications may stop.' $false { T-Background } 7 | Out-Null
 New-Check $g1 'Transparency effects off' 'Small saving on weaker PCs; the taskbar and Start menu become solid.' $false { T-Transparency } 8 | Out-Null
+New-Check $g1 'Widgets and Copilot off' 'Stops Widgets and Copilot running in the background. You can turn them back on with Undo all.' $false { T-WidgetsCopilot } 10 | Out-Null
 New-Check $g1 'Hardware GPU scheduling on' 'Can lower latency on newer GPUs; on some PCs it makes things worse. Needs a restart. Test it.' $false { T-HAGS } 9 | Out-Null
 
-$g2 = New-Group 'FORTNITE' 366 82 336 300
+$g2 = New-Group 'FORTNITE' 366 82 336 330
 New-Check $g2 'High CPU priority for Fortnite' 'Fortnite starts with High priority so background apps get less CPU.' $true { T-FortnitePriority } 0 | Out-Null
 New-Check $g2 'Use high-performance GPU' 'Forces Fortnite onto your dedicated graphics card (matters on laptops).' $true { T-GpuPreference } 1 | Out-Null
+New-Check $g2 'Multi-Plane Overlay fix' 'Only tick this if you get flickering, black screens or stutter in borderless/windowed mode (common on some NVIDIA PCs). Needs a restart.' $false { T-MPO } 3 | Out-Null
 New-Check $g2 'Fullscreen optimizations off' 'Can lower input delay in Fullscreen mode. If the game acts weird, undo.' $false { T-FSO } 2 | Out-Null
-$cbSet = New-Check $g2 'Competitive in-game settings' 'Writes low shadows/effects/post-processing, VSync off, motion blur off and your frame cap to Fortnite''s settings file. Close Fortnite first.' $true { T-FortniteSettings ([int]$script:CapBox.SelectedItem.Value) ([bool]$script:PerfBox.Checked) } 3
+$cbSet = New-Check $g2 'Competitive in-game settings' 'Writes low shadows/effects/post-processing, VSync off, motion blur off and your frame cap to Fortnite''s settings file. Close Fortnite first.' $true { T-FortniteSettings ([int]$script:CapBox.SelectedItem.Value) ([bool]$script:PerfBox.Checked) } 4
 
 $capLbl = New-Object Windows.Forms.Label
 $capLbl.Text = 'Frame cap:'; $capLbl.ForeColor = $fg; $capLbl.AutoSize = $true
-$capLbl.Location = New-Object Drawing.Point(34, 134)
+$capLbl.Location = New-Object Drawing.Point(34, 160)
 $g2.Controls.Add($capLbl)
 $script:CapBox = New-Object Windows.Forms.ComboBox
 $script:CapBox.DropDownStyle = 'DropDownList'
-$script:CapBox.Location = New-Object Drawing.Point(110, 130); $script:CapBox.Width = 150
+$script:CapBox.Location = New-Object Drawing.Point(110, 156); $script:CapBox.Width = 150
 $script:CapBox.DisplayMember = 'Name'
 $caps = @(60, 120, 144, 165, 240, 360, 0)
 foreach ($c in $caps) { $script:CapBox.Items.Add([pscustomobject]@{ Name = $(if ($c -eq 0) { 'Unlimited' } else { "$c FPS" }); Value = $c }) | Out-Null }
@@ -514,17 +529,17 @@ $g2.Controls.Add($script:CapBox)
 $script:PerfBox = New-Object Windows.Forms.CheckBox
 $script:PerfBox.Text = 'Performance rendering mode (low-end PCs)'
 $script:PerfBox.ForeColor = $fg; $script:PerfBox.AutoSize = $true
-$script:PerfBox.Location = New-Object Drawing.Point(34, 162)
+$script:PerfBox.Location = New-Object Drawing.Point(34, 188)
 $tip.SetToolTip($script:PerfBox, 'Switches Fortnite to Performance mode: big FPS boost on weak PCs/laptops, but the game looks simpler.')
 $g2.Controls.Add($script:PerfBox)
 
 $note = New-Object Windows.Forms.Label
 $note.Text = "In game also turn on:`n  NVIDIA Reflex: On + Boost`n  Window mode: Fullscreen`nNVIDIA Control Panel > Manage 3D settings`n  > Power management: Prefer max performance"
 $note.ForeColor = $dim; $note.AutoSize = $true
-$note.Location = New-Object Drawing.Point(14, 200)
+$note.Location = New-Object Drawing.Point(14, 224)
 $g2.Controls.Add($note)
 
-$g3 = New-Group 'NETWORK / PING' 18 392 684 136
+$g3 = New-Group 'NETWORK / PING' 18 422 684 136
 New-Check $g3 'Network adapter power saving off' 'Turns off Energy Efficient / Green Ethernet and Wi-Fi power saving, which can cause ping spikes. Your internet blinks for a few seconds.' $true { T-AdapterPower } 0 | Out-Null
 New-Check $g3 'Stop Windows Update uploading to other PCs' 'Windows can share updates with other PCs using your upload. Turning it off frees bandwidth.' $true { T-DeliveryOpt } 1 | Out-Null
 New-Check $g3 'Prioritise Fortnite traffic (QoS)' 'Marks Fortnite packets as high priority. Only helps if your router supports QoS / DSCP, otherwise does nothing.' $true { T-Qos } 2 | Out-Null
@@ -552,7 +567,7 @@ $script:LogBox = New-Object Windows.Forms.TextBox
 $script:LogBox.Multiline = $true; $script:LogBox.ReadOnly = $true; $script:LogBox.ScrollBars = 'Vertical'
 $script:LogBox.BackColor = [Drawing.Color]::FromArgb(10, 10, 16); $script:LogBox.ForeColor = [Drawing.Color]::FromArgb(160, 255, 180)
 $script:LogBox.Font = New-Object Drawing.Font('Consolas', 9)
-$script:LogBox.Location = New-Object Drawing.Point(18, 592); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
+$script:LogBox.Location = New-Object Drawing.Point(18, 622); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
 $form.Controls.Add($script:LogBox)
 
 function New-Btn([string]$text, [int]$x, [int]$w, $color) {
@@ -560,7 +575,7 @@ function New-Btn([string]$text, [int]$x, [int]$w, $color) {
     $b.Text = $text; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.BackColor = $color; $b.ForeColor = [Drawing.Color]::White
     $b.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5)
-    $b.Location = New-Object Drawing.Point($x, 538); $b.Size = New-Object Drawing.Size($w, 42)
+    $b.Location = New-Object Drawing.Point($x, 568); $b.Size = New-Object Drawing.Size($w, 42)
     $form.Controls.Add($b); return $b
 }
 $bApply = New-Btn 'APPLY SELECTED' 18 250 $accent

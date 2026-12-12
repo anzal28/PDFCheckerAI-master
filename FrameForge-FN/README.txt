@@ -24,11 +24,14 @@ Windows
 - Games get higher CPU/GPU scheduling priority
 - Mouse acceleration off (1:1 aim)
 - Cleans temp files
-- Optional: block background Store apps, transparency off, hardware GPU scheduling
+- USB power saving off (stops mouse/controller hiccups)
+- Optional: block background Store apps, transparency off, Widgets and Copilot off,
+  hardware GPU scheduling
 Fortnite
 - Fortnite starts with High CPU priority
 - Fortnite uses your dedicated graphics card
 - Optional: fullscreen optimizations off
+- Optional: Multi-Plane Overlay fix (only if you get flicker or stutter)
 - Competitive settings file: your frame cap, VSync off, motion blur off,
   low shadows / effects / post-processing / foliage / anti-aliasing
 - Optional: Performance rendering mode (best for low-end PCs and laptops)
@@ -77,7 +80,18 @@ TWEAKS LEFT OUT ON PURPOSE (placebo or risky)
 - Killing services: tiny gain on modern PCs, and can break Wi-Fi, Bluetooth,
   printing, Windows Update or the Xbox app.
 - Timer resolution: Fortnite already sets its own timer; no real gain.
+- Memory compression off: makes things worse on PCs with less RAM.
+- Interrupt moderation / NIC buffer / LSO changes: no real gain, can add problems.
+- GPU driver timeout, Fast Startup, disk caching: don't affect FPS.
+- Antivirus (Defender) exclusions: weaken your PC's protection for no FPS gain.
 - Engine.ini "competitive" tweaks: Fortnite ignores most of them, and ones that
   change visuals can break Epic's rules.
+
+BIOS GUIDE (press Delete or F2 while the PC starts; names differ per brand)
+- XMP (Intel) or EXPO (AMD): runs your RAM at its rated speed. Biggest BIOS win.
+- Resizable BAR / Above 4G Decoding: turn on (RTX 30+, RX 6000+, Arc).
+- Update the BIOS only from your motherboard maker's website, and never
+  switch the PC off during an update.
+Use the CHECK MY PC button first to see if your RAM needs XMP/EXPO.
 
 Log and backups are saved in C:\ProgramData\FrameForgeFN
