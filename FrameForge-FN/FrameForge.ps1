@@ -14,6 +14,44 @@ if (-not ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+$PollMeterSrc = @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public class FFNPollMeter : NativeWindow {
+    [StructLayout(LayoutKind.Sequential)]
+    struct RAWINPUTDEVICE { public ushort UsagePage; public ushort Usage; public uint Flags; public IntPtr Target; }
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] d, uint n, uint size);
+    Stopwatch sw = Stopwatch.StartNew();
+    Queue<long> q = new Queue<long>();
+    public int Peak;
+    public FFNPollMeter() {
+        CreateHandle(new CreateParams());
+        RAWINPUTDEVICE[] d = new RAWINPUTDEVICE[1];
+        d[0].UsagePage = 1; d[0].Usage = 2; d[0].Flags = 0x100; d[0].Target = Handle;
+        if (!RegisterRawInputDevices(d, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE))))
+            throw new System.ComponentModel.Win32Exception();
+    }
+    void Prune(long now) { long cut = now - Stopwatch.Frequency / 4; while (q.Count > 0 && q.Peek() < cut) q.Dequeue(); }
+    public int Rate() { Prune(sw.ElapsedTicks); return q.Count * 4; }
+    protected override void WndProc(ref Message m) {
+        if (m.Msg == 0x00FF) {
+            long t = sw.ElapsedTicks; q.Enqueue(t); Prune(t);
+            int r = q.Count * 4; if (r > Peak) Peak = r;
+        }
+        base.WndProc(ref m);
+    }
+    public void Stop() {
+        RAWINPUTDEVICE[] d = new RAWINPUTDEVICE[1];
+        d[0].UsagePage = 1; d[0].Usage = 2; d[0].Flags = 1; d[0].Target = IntPtr.Zero;
+        RegisterRawInputDevices(d, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
+        DestroyHandle();
+    }
+}
+'@
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $AppName    = 'FrameForge FN'
@@ -456,7 +494,8 @@ $accent = [Drawing.Color]::FromArgb(140, 90, 255); $fg = [Drawing.Color]::FromAr
 
 $form = New-Object Windows.Forms.Form
 $form.Text = $AppName
-$form.ClientSize = New-Object Drawing.Size(720, 860)
+$form.ClientSize = New-Object Drawing.Size(720, 900)
+$form.AutoScroll = $true
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -573,11 +612,83 @@ $pnote.Text = "Biggest ping wins: use an Ethernet cable,`npick the fastest regio
 $pnote.ForeColor = $dim; $pnote.AutoSize = $true; $pnote.Location = New-Object Drawing.Point(430, 80)
 $g3.Controls.Add($pnote)
 
+# ---------- MOUSE ----------
+$g4 = New-Group 'MOUSE' 18 566 684 88
+$bMeasure = New-Object Windows.Forms.Button
+$bMeasure.Text = 'MEASURE POLLING RATE'; $bMeasure.FlatStyle = 'Flat'; $bMeasure.FlatAppearance.BorderSize = 0
+$bMeasure.BackColor = [Drawing.Color]::FromArgb(150, 70, 200); $bMeasure.ForeColor = [Drawing.Color]::White
+$bMeasure.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$bMeasure.Location = New-Object Drawing.Point(14, 28); $bMeasure.Size = New-Object Drawing.Size(200, 44)
+$tip.SetToolTip($bMeasure, 'Click, then move your mouse in fast circles for a few seconds. Shows the real polling rate your mouse is sending.')
+$g4.Controls.Add($bMeasure)
+$script:PollLbl = New-Object Windows.Forms.Label
+$script:PollLbl.Text = "Click Measure, then move your mouse fast.`nPick 1000 Hz (2000+ if your mouse and PC can handle it)."
+$script:PollLbl.ForeColor = $fg; $script:PollLbl.AutoSize = $false
+$script:PollLbl.Location = New-Object Drawing.Point(224, 26); $script:PollLbl.Size = New-Object Drawing.Size(290, 50)
+$g4.Controls.Add($script:PollLbl)
+$bMouseApp = New-Object Windows.Forms.Button
+$bMouseApp.Text = 'OPEN MOUSE APP'; $bMouseApp.FlatStyle = 'Flat'; $bMouseApp.FlatAppearance.BorderSize = 0
+$bMouseApp.BackColor = [Drawing.Color]::FromArgb(55, 55, 80); $bMouseApp.ForeColor = [Drawing.Color]::White
+$bMouseApp.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$bMouseApp.Location = New-Object Drawing.Point(522, 28); $bMouseApp.Size = New-Object Drawing.Size(146, 44)
+$tip.SetToolTip($bMouseApp, 'Opens your mouse software (G HUB, Synapse, iCUE, SteelSeries GG, Aula...) so you can change the polling rate.')
+$g4.Controls.Add($bMouseApp)
+
+$script:Meter = $null; $script:MeterT = 0
+$script:PollTimer = New-Object Windows.Forms.Timer
+$script:PollTimer.Interval = 100
+function Stop-PollMeter {
+    $script:PollTimer.Stop()
+    if ($script:Meter) {
+        $peak = $script:Meter.Peak
+        try { $script:Meter.Stop() } catch { }
+        $script:Meter = $null
+        $std = 125
+        foreach ($r in 125, 250, 500, 1000, 2000, 4000, 8000) { if ($peak -ge $r * 0.7) { $std = $r } }
+        if ($peak -lt 60) { $script:PollLbl.Text = "Didn't see enough movement.`nClick Measure and move the mouse in fast circles."; Log 'Polling rate: not enough movement to measure.' }
+        else {
+            $verdict = if ($std -lt 1000) { 'Set 1000 Hz in your mouse app or with the button under the mouse.' } elseif ($std -ge 4000) { 'Very high. If Fortnite stutters, lower it to 2000.' } else { 'Good.' }
+            $script:PollLbl.Text = "Your mouse: about $std Hz (peak $peak).`n$verdict"
+            Log "Polling rate measured: about $std Hz (peak $peak reports/sec). $verdict"
+        }
+    }
+    $bMeasure.Text = 'MEASURE POLLING RATE'
+}
+$script:PollTimer.Add_Tick({
+    if (-not $script:Meter) { return }
+    $script:MeterT += 0.1
+    $left = [math]::Max(0, [math]::Ceiling(6 - $script:MeterT))
+    $script:PollLbl.Text = "Move your mouse in fast circles... ($left s)`nNow: $($script:Meter.Rate()) Hz   Peak: $($script:Meter.Peak) Hz"
+    if ($script:MeterT -ge 6) { Stop-PollMeter }
+})
+$bMeasure.Add_Click({
+    if ($script:Meter) { Stop-PollMeter; return }
+    try {
+        if (-not ('FFNPollMeter' -as [type])) { Add-Type -TypeDefinition $PollMeterSrc -ReferencedAssemblies System.Windows.Forms -Language CSharp }
+        $script:Meter = New-Object FFNPollMeter
+        $script:MeterT = 0; $bMeasure.Text = 'STOP'; $script:PollTimer.Start()
+    } catch { $script:Meter = $null; Log "Polling rate test could not start: $($_.Exception.Message)" }
+})
+$bMouseApp.Add_Click({
+    $names = 'G HUB', 'Logitech', 'Razer Synapse', 'iCUE', 'SteelSeries GG', 'SteelSeries Engine', 'Aula', 'Glorious', 'Pulsar', 'Wooting', 'NGENUITY', 'Swarm', 'Zowie', 'Lamzu', 'Finalmouse', 'VGN', 'VXE', 'ATK', 'Attack Shark', 'Endgame', 'Ninjutso', 'Darmoshark', 'Redragon', 'Cooler Master', 'MasterPlus', 'Armoury Crate', 'Roccat'
+    $dirs = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
+    $apps = @(Get-ChildItem $dirs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object {
+        $n = $_.BaseName; ($n -notmatch 'uninstall|readme|help|manual') -and (@($names | Where-Object { $n -like "*$_*" }).Count -gt 0) })
+    if ($apps.Count -eq 0) {
+        Log 'No mouse app found. Many cheaper mice (Aula included) change polling rate with a button under the mouse or a key combo in the manual; otherwise download the software from the maker''s website.'
+        return
+    }
+    Start-Process $apps[0].FullName
+    Log "Opened $($apps[0].BaseName). Look for 'Polling rate' or 'Report rate'."
+    if ($apps.Count -gt 1) { Log ('Other mouse/keyboard apps found: ' + (($apps | Select-Object -Skip 1 | ForEach-Object BaseName) -join ', ')) }
+})
+$form.Add_FormClosing({ if ($script:Meter) { try { $script:Meter.Stop() } catch { } } })
+
 $script:LogBox = New-Object Windows.Forms.TextBox
 $script:LogBox.Multiline = $true; $script:LogBox.ReadOnly = $true; $script:LogBox.ScrollBars = 'Vertical'
 $script:LogBox.BackColor = [Drawing.Color]::FromArgb(10, 10, 16); $script:LogBox.ForeColor = [Drawing.Color]::FromArgb(160, 255, 180)
 $script:LogBox.Font = New-Object Drawing.Font('Consolas', 9)
-$script:LogBox.Location = New-Object Drawing.Point(18, 622); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
+$script:LogBox.Location = New-Object Drawing.Point(18, 720); $script:LogBox.Size = New-Object Drawing.Size(684, 168)
 $form.Controls.Add($script:LogBox)
 
 function New-Btn([string]$text, [int]$x, [int]$w, $color) {
@@ -585,7 +696,7 @@ function New-Btn([string]$text, [int]$x, [int]$w, $color) {
     $b.Text = $text; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.BackColor = $color; $b.ForeColor = [Drawing.Color]::White
     $b.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5)
-    $b.Location = New-Object Drawing.Point($x, 568); $b.Size = New-Object Drawing.Size($w, 42)
+    $b.Location = New-Object Drawing.Point($x, 666); $b.Size = New-Object Drawing.Size($w, 42)
     $form.Controls.Add($b); return $b
 }
 $bApply = New-Btn 'APPLY SELECTED' 18 250 $accent
@@ -618,4 +729,6 @@ $bUndo.Add_Click({
 Log "$AppName ready. Hover over any option to see what it does."
 if ($script:Backup.Saved.Count -gt 0) { Log 'Earlier tweaks found: Undo all will put everything back.' }
 if (-not (Get-FortniteExe)) { Log 'Note: Fortnite install not found; the GPU and fullscreen options will be skipped.' }
+$wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+if ($form.Height -gt $wa.Height) { $form.Height = $wa.Height; $form.Width += 20 }
 [void]$form.ShowDialog()

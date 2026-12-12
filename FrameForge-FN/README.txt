@@ -51,6 +51,16 @@ CHECK MY PC button (read-only, changes nothing)
 - Warns if your monitor is stuck at 60 Hz
 - Warns if your laptop is on battery or your disk is nearly full
 
+MOUSE section
+- MEASURE POLLING RATE: click it and move your mouse in fast circles for a few
+  seconds; it shows the real polling rate your mouse sends (125-8000 Hz).
+- OPEN MOUSE APP: finds and opens your mouse software (G HUB, Synapse, iCUE,
+  SteelSeries GG, Aula and others) so you can change the polling rate there.
+  The rate is stored inside the mouse, so it can only be changed by the mouse's
+  own app or a button on the mouse.
+- 1000 Hz is great. 2000 Hz if your mouse supports it. 4000-8000 only on a strong
+  CPU; lower it if Fortnite stutters.
+
 ABOUT PING
 Ping is mostly the distance to the server and your internet connection. No tweak
 can make the server closer. The things that really lower it:
