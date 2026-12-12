@@ -825,7 +825,7 @@ function update(dt){
   /* jump */
   /* gift skip: fly through the air while the distance jumps */
   if(gate&&skipQ.length&&skipQ[0]<0)skipQ.shift();
-  if(!skip&&skipQ.length){const d=skipQ.shift(),m=Math.abs(d),big=clamp(Math.log10(m/5000)/1.6,0,1),dir=d<0?1:-1,W=m/DISP,T=2.4+big*2.6,vis=Math.min(W,(d<0?420:260)*T*.6);skip={d,dir,W,vis,t:0,k0:0,T,h:16+big*26,tp:false};sfx.jump();if(sfxOn)whoosh(1.4,400,2600,.3);shake=Math.max(shake,.6);comboPop((d<0?'🚀 SKIPPING ':'↩ SENT BACK ')+fmt(m)+' M!',d<0?'#5dff8a':'#ff6b6b');$('warp').className='hud '+(d<0?'fw':'bk');for(let i=0;i<10;i++)puff(P.x+(Math.random()-.5)*3,P.y+.3,P.z+1,(Math.random()-.5)*6,2,(Math.random()-.5)*6,1,4,.9,.6)}
+  if(!skip&&skipQ.length){const d=skipQ.shift(),m=Math.abs(d),big=clamp(Math.log10(m/5000)/1.6,0,1),dir=d<0?1:-1,W=m/DISP,T=2.4+big*2.6,vis=Math.min(W,(d<0?420:260)*T*.6);skip={d,dir,W,vis,t:0,k0:0,T,h:16+big*26,tp:false};sfx.jump();if(sfxOn)whoosh(1.4,400,2600,.3);shake=Math.max(shake,.6);$('warp').className='hud '+(d<0?'fw':'bk');for(let i=0;i<10;i++)puff(P.x+(Math.random()-.5)*3,P.y+.3,P.z+1,(Math.random()-.5)*6,2,(Math.random()-.5)*6,1,4,.9,.6)}
   if(skip){skip.t+=dt;const k=Math.min(1,skip.t/skip.T),e=k*k*(3-2*k);distLeft=clamp(distLeft+skip.d*(e-skip.k0),0,START_DIST*3);s=Math.max(0,s+skip.dir*skip.vis*(e-skip.k0));skip.k0=e;
    air=smooth(0,.22,k)*(1-smooth(.78,1,k))*skip.h+.3;vAir=0;invuln=Math.max(invuln,.8);skipRot=-skip.dir*smooth(0,.3,k)*Math.PI*2+(-skip.dir)*smooth(.7,1,k)*Math.PI*2;
    const wo=smooth(.12,.4,k)*(1-smooth(.62,.9,k));$('warp').style.opacity=wo*.9;
