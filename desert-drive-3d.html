@@ -960,13 +960,16 @@ function updateCamera(dt){
 /* ===================================================================== input / loop */
 addEventListener('keydown',e=>{keys[e.code]=true;if(!started)return;if(e.code==='KeyC'){view=1-view}if(e.code==='Space'&&!e.repeat&&state==='play'&&air<=0&&!skip){vAir=9.6;air=.01;sfx.jump()}if(e.code==='KeyM'){muted=!muted;if(master)master.gain.value=muted?0:.8}if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+addEventListener('blur',()=>{for(const k in keys)if(k!=='KeyW'&&k!=='ArrowUp')keys[k]=false});addEventListener('focus',()=>{for(const k in keys)keys[k]=false});
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
 $('start').addEventListener('click',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume();started=true;$('start').style.display='none'});
 resetRun();
 let lastT=performance.now();
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-lastT)/1000);lastT=now;if(!started){time+=dt;if(todLock===null)advTOD(dt);const zz=-s;P.x=roadX(zz);P.y=roadY(zz);P.z=zz;P.yaw=roadYaw(zz);player.g.position.set(P.x,P.y,P.z);player.g.rotation.set(0,P.yaw,0);applyTOD();sky.position.set(P.x,P.y,P.z);for(const c of clouds){const u=c.userData;c.position.set(P.x+Math.cos(u.a)*u.r,P.y+u.y,P.z+Math.sin(u.a)*u.r)}camPos.set(P.x+7,P.y+2.6+Math.sin(time*.3)*.3,P.z+10);camera.position.copy(camPos);camera.lookAt(P.x,P.y+1,P.z);ensureChunks(false);pumpBuild()}else update(dt);renderer.render(scene,camera)}
+let lastRaf=0;function loop(now){requestAnimationFrame(loop);lastRaf=now;frame(now)}
+function frame(now){const dt=Math.min(.05,(now-lastT)/1000);lastT=now;if(!started){time+=dt;if(todLock===null)advTOD(dt);const zz=-s;P.x=roadX(zz);P.y=roadY(zz);P.z=zz;P.yaw=roadYaw(zz);player.g.position.set(P.x,P.y,P.z);player.g.rotation.set(0,P.yaw,0);applyTOD();sky.position.set(P.x,P.y,P.z);for(const c of clouds){const u=c.userData;c.position.set(P.x+Math.cos(u.a)*u.r,P.y+u.y,P.z+Math.sin(u.a)*u.r)}camPos.set(P.x+7,P.y+2.6+Math.sin(time*.3)*.3,P.z+10);camera.position.copy(camPos);camera.lookAt(P.x,P.y+1,P.z);ensureChunks(false);pumpBuild()}else update(dt);renderer.render(scene,camera)}
 requestAnimationFrame(loop);
+/* keep running when the tab/window is in the background (rAF is paused there) */
+{const bg=()=>{const n=performance.now();if(n-lastRaf>90&&n-lastT>14)frame(n)};try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));w.onmessage=bg}catch(e){setInterval(bg,16)}}
 window.__g={scene,camera,player,dust,buildVehicle,roadX,roadY,roadYaw,get s(){return s},set s(v){s=v},get lat(){return lat},set lat(v){lat=v},get speed(){return speed},set speed(v){speed=v},get distLeft(){return distLeft},set distLeft(v){distLeft=v},set todLock(v){todLock=v},set view(v){view=v},set started(v){started=v;$('start').style.display='none'},keys,traffic,statics,chunks,update,sfx,GIFTS,onGift,get state(){return state},set nitro(v){nitro=v},set air(v){air=v},get psi(){return psi},reset:resetRun,spawnTraffic};
 
 </script></body></html>
