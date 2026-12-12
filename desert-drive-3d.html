@@ -756,7 +756,7 @@ function addDist(d,label,col,who,snd){if(Math.abs(d)>=1000&&state==='play'&&star
 /* ===================================================================== gifts */
 let noFollowT=0,galaxyT=0,galaxyWho='',saved=false;
 const GIFTS={
- livefest:{ic:'🎉',nm:'Live Fest',ef:'SLAP +100M',cls:'add',run:w=>doSlap(w,'SLAP')},
+ livefest:{ic:'🎉',nm:'LIVE Fest 2026',ef:'SLAP +100M',cls:'add',run:w=>doSlap(w,'SLAP')},
  festexplorer:{ic:'🏜️',nm:'Fest Explorer',ef:'HELP 10K',cls:'help',run:w=>addDist(-10000,'HELP',null,w,'rizz')},
  hatandmustache:{ic:'🎩',nm:'Hat and Mustache',ef:'ADD 10K',cls:'add',run:w=>addDist(10000,'ADDED',null,w,'boom')},
  moneygun:{ic:'💸',nm:'Money Gun',ef:'ADD 100K',cls:'add',run:w=>addDist(100000,'ADDED',null,w,'boom')},
@@ -774,7 +774,7 @@ function onFollow(who){if(noFollowT>0)return;doSlap(who,'FOLLOW')}
 let ws=null;function connect(){const st=$('status');st.className='hud connecting';st.textContent='● TikFinity: connecting…';try{ws=new WebSocket(WS_URL)}catch(e){setTimeout(connect,4000);return}
  ws.onopen=()=>{st.className='hud connected';st.textContent='● TikFinity connected'};ws.onclose=()=>{st.className='hud disconnected';st.textContent='● TikFinity offline';setTimeout(connect,4000)};ws.onerror=()=>{};
  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const d=m.data||{};
-  if(m.event==='gift'){let k=norm(d.giftName);if(k==='hatandmoustache'||k==='hatmustache'||k==='hatmoustache')k='hatandmustache';if(GIFTS[k])onGift(k,d.nickname||d.uniqueId)}
+  if(m.event==='gift'){let k=norm(d.giftName);if(k.indexOf('livefest')>=0)k='livefest';if(k==='hatandmoustache'||k==='hatmustache'||k==='hatmoustache')k='hatandmustache';if(GIFTS[k])onGift(k,d.nickname||d.uniqueId)}
   else if(m.event==='follow')onFollow(d.nickname||d.uniqueId);
   else if(m.event==='like'){const t=d.totalLikeCount;if(typeof t==='number'){if(onLike.last==null)onLike.last=t;const dd=t-onLike.last;onLike.last=t;if(dd>0)onLike(dd)}else if(d.likeCount)onLike(d.likeCount)}}}
 connect();
