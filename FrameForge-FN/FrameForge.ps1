@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
 # ---------- backup store ----------
 # Values: original registry values (path|name -> entry), keys we created, original power plan.
-$script:Backup = @{ Saved = @{}; CreatedKeys = @(); PowerPlan = $null; CreatedPlan = $null; NetAdv = @(); Qos = $false }
+$script:Backup = @{ Saved = @{}; CreatedKeys = @(); PowerPlan = $null; CreatedPlan = $null; NetAdv = @(); Qos = $false; Dns = @(); MemComp = $null }
 if (Test-Path $BackupFile) {
     try {
         $j = Get-Content $BackupFile -Raw | ConvertFrom-Json
@@ -74,6 +74,8 @@ if (Test-Path $BackupFile) {
         $script:Backup.CreatedPlan = $j.CreatedPlan
         if ($j.NetAdv) { $script:Backup.NetAdv = @($j.NetAdv) }
         $script:Backup.Qos = [bool]$j.Qos
+        if ($j.Dns) { $script:Backup.Dns = @($j.Dns) }
+        $script:Backup.MemComp = $j.MemComp
     } catch { }
 }
 function Save-Backup { $script:Backup | ConvertTo-Json -Depth 6 | Set-Content -Path $BackupFile -Encoding UTF8 }
@@ -406,6 +408,152 @@ function Test-FortnitePing {
     else { Log 'Could not reach Epic''s ping servers (firewall or they changed the addresses).' }
 }
 
+# ---------- EXTRA TWEAKS (optional, may not help, all undone by Undo all) ----------
+function Set-AdvProp([string]$Adapter, [string]$Kw, [int]$Val) {
+    $pr = Get-NetAdapterAdvancedProperty -Name $Adapter -AllProperties -RegistryKeyword $Kw -ErrorAction SilentlyContinue
+    if (-not $pr) { return $false }
+    if ($pr.NumericParameterMaxValue -and $Val -gt [int]$pr.NumericParameterMaxValue) { $Val = [int]$pr.NumericParameterMaxValue }
+    $old = "$($pr.RegistryValue)"
+    if ($old -eq "$Val") { return $false }
+    if (-not ($script:Backup.NetAdv | Where-Object { $_.Adapter -eq $Adapter -and $_.Key -eq $Kw })) {
+        $script:Backup.NetAdv += [pscustomobject]@{ Adapter = $Adapter; Key = $Kw; Value = $old }
+    }
+    try { Set-NetAdapterAdvancedProperty -Name $Adapter -RegistryKeyword $Kw -RegistryValue $Val -NoRestart -ErrorAction Stop; return $true } catch { return $false }
+}
+function Disable-Svc([string]$Name) {
+    $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    if (-not (Test-Path $k)) { return }
+    Set-Reg $k 'Start' 4
+    Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue
+}
+
+function X-NtfsIndexing {
+    Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'NtfsDisableLastAccessUpdate' ([int]-2147483647)  # 0x80000001
+    Disable-Svc 'WSearch'
+    Log 'NTFS last-access updates off, Windows Search indexing off (searching files gets slower).'
+}
+function X-Telemetry {
+    Disable-Svc 'DiagTrack'
+    Disable-Svc 'dmwappushservice'
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection' 'AllowTelemetry' 0
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search' 'AllowCortana' 0
+    Set-Reg 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'BingSearchEnabled' 0
+    Log 'Telemetry, Cortana and web results in Start search off.'
+}
+function X-Dns {
+    foreach ($a in Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up') {
+        if (-not ($script:Backup.Dns | Where-Object Alias -eq $a.Name)) {
+            $ns = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($a.InterfaceGuid)" -ErrorAction SilentlyContinue).NameServer
+            $script:Backup.Dns += [pscustomobject]@{ Alias = $a.Name; Static = "$ns" }
+        }
+        Set-DnsClientServerAddress -InterfaceAlias $a.Name -ServerAddresses '1.1.1.1', '1.0.0.1' -ErrorAction SilentlyContinue
+    }
+    Clear-DnsClientCache -ErrorAction SilentlyContinue
+    Log 'DNS set to Cloudflare 1.1.1.1 (faster website lookups, does not change game ping).'
+}
+function X-NicTune {
+    $n = 0; $ads = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up')
+    foreach ($a in $ads) {
+        foreach ($kv in @(@('*LsoV2IPv4', 0), @('*LsoV2IPv6', 0), @('*LsoV1IPv4', 0), @('*InterruptModeration', 0), @('*ReceiveBuffers', 2048), @('*TransmitBuffers', 2048))) {
+            if (Set-AdvProp $a.Name $kv[0] $kv[1]) { $n++ }
+        }
+    }
+    if ($n -gt 0) { Restart-NetAdapter -Name ($ads.Name) -Confirm:$false -ErrorAction SilentlyContinue }
+    Log "Network card: LSO off, interrupt moderation off, buffers raised ($n setting(s) changed; internet blinks for a few seconds)."
+}
+function X-GamePriority {
+    $games = 'VALORANT-Win64-Shipping.exe', 'cs2.exe', 'r5apex.exe', 'r5apex_dx12.exe', 'RobloxPlayerBeta.exe', 'cod.exe', 'RainbowSix.exe', 'RainbowSix_DX11.exe',
+             'Overwatch.exe', 'RocketLeague.exe', 'Minecraft.Windows.exe', 'GTA5.exe', 'GTA5_Enhanced.exe', 'eldenring.exe', 'League of Legends.exe', 'dota2.exe',
+             'TslGame.exe', 'destiny2.exe', 'FortniteClient-Win64-Shipping.exe', 'Marvel-Win64-Shipping.exe', 'TheFinals.exe', 'DeadByDaylight-Win64-Shipping.exe',
+             'Warzone.exe', 'BlackOps6.exe'
+    foreach ($g in $games) { Set-Reg "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$g\PerfOptions" 'CpuPriorityClass' 3 }
+    Log "High CPU priority set for $($games.Count) game executables."
+}
+function X-MemComp {
+    try {
+        $mm = Get-MMAgent -ErrorAction Stop
+        if ($mm.MemoryCompression) { if ($null -eq $script:Backup.MemComp) { $script:Backup.MemComp = $true }; Disable-MMAgent -MemoryCompression -ErrorAction Stop }
+        Log 'Memory compression off (restart needed; can make PCs with 8 GB RAM or less slower).'
+    } catch { Log "Memory compression: could not change ($($_.Exception.Message))." }
+}
+function X-TdrFastStartup {
+    Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'TdrDelay' 10
+    Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 0
+    Log 'GPU driver timeout raised to 10 s, Fast Startup off (boot may be a little slower).'
+}
+function X-ActiveHours {
+    Set-Reg 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' 'SmartActiveHoursState' 0
+    Set-Reg 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' 'ActiveHoursStart' 8
+    Set-Reg 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' 'ActiveHoursEnd' 2
+    Log 'Windows Update active hours 08:00-02:00 (no forced restarts while you play).'
+}
+$BiosGuide = @"
+BIOS GUIDE  (press Delete or F2 while the PC starts; menu names differ per brand)
+
+1. XMP (Intel) or EXPO (AMD): turn on. Runs your RAM at the speed on the box.
+   Usually the biggest FPS gain in the BIOS. Use CHECK MY PC to see if you need it.
+2. Resizable BAR / Above 4G Decoding: turn on (RTX 30+, RX 6000+, Intel Arc).
+3. Fan curve: make sure the CPU fan speeds up under load (no thermal throttling).
+4. Save and exit (usually F10).
+
+If the PC won't start after changing RAM settings, it will usually go back to
+defaults by itself after a few tries. Otherwise use 'Load optimized defaults'.
+Only update the BIOS from your motherboard maker's website and never turn the
+PC off during an update.
+"@
+function Show-Extra {
+    $x = New-Object Windows.Forms.Form
+    $x.Text = "$AppName - Extra tweaks"
+    $x.ClientSize = New-Object Drawing.Size(580, 470)
+    $x.StartPosition = 'CenterParent'; $x.FormBorderStyle = 'FixedSingle'; $x.MaximizeBox = $false; $x.MinimizeBox = $false
+    $x.BackColor = $bg; $x.ForeColor = $fg; $x.Font = New-Object Drawing.Font('Segoe UI', 9.5)
+    $w = New-Object Windows.Forms.Label
+    $w.Text = "Extra tweaks. Most give little or no FPS and a few can cause problems on some PCs.`nUNDO ALL in the main window reverses every one of them. Restart after applying."
+    $w.ForeColor = [Drawing.Color]::FromArgb(255, 120, 120); $w.Location = New-Object Drawing.Point(16, 12); $w.Size = New-Object Drawing.Size(550, 44)
+    $x.Controls.Add($w)
+    $xt = New-Object Windows.Forms.ToolTip; $xt.AutoPopDelay = 20000
+    $items = @(
+        @('NTFS last-access updates + search indexing off', 'Less disk activity. Searching for files in Explorer/Start gets slower.', { X-NtfsIndexing }),
+        @('Telemetry, Cortana and web search off', 'Stops diagnostic data uploads and Bing results in Start search.', { X-Telemetry }),
+        @('DNS -> Cloudflare 1.1.1.1', 'Faster website lookups. Does NOT change your in-game ping.', { X-Dns }),
+        @('Network card: LSO off, interrupt moderation off, buffers 2048', 'Can reduce network latency a tiny bit; uses a bit more CPU. Internet blinks while applying.', { X-NicTune }),
+        @('High priority for 24 game executables', 'Valorant, CS2, Apex, Roblox, CoD, R6, Overwatch, Rocket League, Minecraft, GTA V and more.', { X-GamePriority }),
+        @('Memory compression off', 'Can help on PCs with 16 GB+ RAM. Makes PCs with 8 GB or less slower. Needs restart.', { X-MemComp }),
+        @('GPU driver timeout 10 s + Fast Startup off', 'Fewer "display driver stopped responding" crashes; Fast Startup off gives a clean boot every time.', { X-TdrFastStartup }),
+        @('Windows Update active hours 08:00-02:00', 'Windows will not restart for updates between 8am and 2am.', { X-ActiveHours })
+    )
+    $boxes = @(); $y = 66
+    foreach ($it in $items) {
+        $c = New-Object Windows.Forms.CheckBox
+        $c.Text = $it[0]; $c.ForeColor = $fg; $c.AutoSize = $true; $c.Location = New-Object Drawing.Point(18, $y); $c.Tag = $it[2]
+        $xt.SetToolTip($c, $it[1]); $x.Controls.Add($c); $boxes += $c; $y += 32
+    }
+    $mk = {
+        param($t, $px, $pw, $col)
+        $b = New-Object Windows.Forms.Button
+        $b.Text = $t; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0; $b.BackColor = $col; $b.ForeColor = [Drawing.Color]::White
+        $b.Font = New-Object Drawing.Font('Segoe UI Semibold', 10); $b.Location = New-Object Drawing.Point($px, 410); $b.Size = New-Object Drawing.Size($pw, 42)
+        $x.Controls.Add($b); $b
+    }
+    $ba = & $mk 'APPLY EXTRA' 18 200 $accent
+    $bb = & $mk 'BIOS GUIDE' 230 160 ([Drawing.Color]::FromArgb(40, 110, 170))
+    $bc = & $mk 'Close' 402 160 ([Drawing.Color]::FromArgb(55, 55, 80))
+    $ba.Add_Click({
+        $sel = @($boxes | Where-Object Checked)
+        if (-not $sel.Count) { return }
+        $x.UseWaitCursor = $true; $ba.Enabled = $false
+        Log '--- Applying extra tweaks ---'
+        foreach ($c in $sel) { try { & $c.Tag } catch { Log "  $($c.Text) failed: $($_.Exception.Message)" }; Save-Backup }
+        Log 'Extra tweaks done. Restart your PC. UNDO ALL reverses them.'
+        $x.UseWaitCursor = $false; $ba.Enabled = $true
+        [Windows.Forms.MessageBox]::Show('Extra tweaks applied. Restart your PC.', $AppName) | Out-Null
+    })
+    $bb.Add_Click({ [Windows.Forms.MessageBox]::Show($BiosGuide, "$AppName - BIOS guide") | Out-Null })
+    $bc.Add_Click({ $x.Close() })
+    [void]$x.ShowDialog($form)
+}
+
 # ---------- PC CHECK (read-only, changes nothing) ----------
 function Test-MyPC {
     Log '--- PC check (nothing is changed) ---'
@@ -474,6 +622,16 @@ function Undo-All {
         Log '  Network adapter settings restored.'
     }
     $script:Backup.NetAdv = @()
+    foreach ($d in @($script:Backup.Dns)) {
+        try {
+            if ("$($d.Static)".Trim()) { Set-DnsClientServerAddress -InterfaceAlias $d.Alias -ServerAddresses @("$($d.Static)" -split '[ ,]+' | Where-Object { $_ }) -ErrorAction Stop }
+            else { Set-DnsClientServerAddress -InterfaceAlias $d.Alias -ResetServerAddresses -ErrorAction Stop }
+        } catch { Log "  could not restore DNS on $($d.Alias)" }
+    }
+    if (@($script:Backup.Dns).Count) { Clear-DnsClientCache -ErrorAction SilentlyContinue; Log '  DNS restored.' }
+    $script:Backup.Dns = @()
+    if ($script:Backup.MemComp) { try { Enable-MMAgent -MemoryCompression -ErrorAction Stop; Log '  Memory compression back on.' } catch { } }
+    $script:Backup.MemComp = $null
     if ($script:Backup.Qos) { Remove-NetQosPolicy -Name 'FrameForge Fortnite' -Confirm:$false -ErrorAction SilentlyContinue; $script:Backup.Qos = $false; Log '  Fortnite traffic priority removed.' }
     $ini = Get-ChildItem $DataDir -Filter 'GameUserSettings-*.ini' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
     if ($ini -and (Test-Path $IniDir)) {
@@ -699,10 +857,12 @@ function New-Btn([string]$text, [int]$x, [int]$w, $color) {
     $b.Location = New-Object Drawing.Point($x, 666); $b.Size = New-Object Drawing.Size($w, 42)
     $form.Controls.Add($b); return $b
 }
-$bApply = New-Btn 'APPLY SELECTED' 18 250 $accent
-$bRec   = New-Btn 'Recommended' 280 140 ([Drawing.Color]::FromArgb(55, 55, 80))
-$bUndo  = New-Btn 'UNDO ALL' 432 140 ([Drawing.Color]::FromArgb(190, 50, 70))
-$bLog   = New-Btn 'Open folder' 584 118 ([Drawing.Color]::FromArgb(55, 55, 80))
+$bApply = New-Btn 'APPLY SELECTED' 18 190 $accent
+$bRec   = New-Btn 'Recommended' 220 110 ([Drawing.Color]::FromArgb(55, 55, 80))
+$bExtra = New-Btn 'EXTRA TWEAKS' 342 118 ([Drawing.Color]::FromArgb(170, 110, 30))
+$bUndo  = New-Btn 'UNDO ALL' 472 118 ([Drawing.Color]::FromArgb(190, 50, 70))
+$bLog   = New-Btn 'Open folder' 602 100 ([Drawing.Color]::FromArgb(55, 55, 80))
+$bExtra.Add_Click({ Show-Extra })
 
 $bRec.Add_Click({ foreach ($c in $script:Checks) { $c.Checked = $c.Tag.Default }; $script:PerfBox.Checked = $false; Log 'Recommended options selected.' })
 $bLog.Add_Click({ Start-Process explorer.exe $DataDir })

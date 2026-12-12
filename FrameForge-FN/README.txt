@@ -87,19 +87,25 @@ For the lowest delay also do this in Fortnite:
 - Mouse: set polling rate to 1000 Hz (or higher) in your mouse's software
 And keep your graphics driver up to date.
 
-TWEAKS LEFT OUT ON PURPOSE (placebo or risky)
-- Nagle's algorithm: only affects TCP; Fortnite gameplay uses UDP, so no effect.
-- DNS 1.1.1.1: only speeds up looking up web addresses, not in-game ping.
-- NIC buffers 2048: bigger buffers can even add a little delay; no ping gain.
-- Killing services: tiny gain on modern PCs, and can break Wi-Fi, Bluetooth,
-  printing, Windows Update or the Xbox app.
-- Timer resolution: Fortnite already sets its own timer; no real gain.
-- Memory compression off: makes things worse on PCs with less RAM.
-- Interrupt moderation / NIC buffer / LSO changes: no real gain, can add problems.
-- GPU driver timeout, Fast Startup, disk caching: don't affect FPS.
-- Antivirus (Defender) exclusions: weaken your PC's protection for no FPS gain.
-- Engine.ini "competitive" tweaks: Fortnite ignores most of them, and ones that
-  change visuals can break Epic's rules.
+EXTRA TWEAKS button (all optional, all reversed by UNDO ALL)
+- NTFS last-access updates + search indexing off
+- Telemetry, Cortana and web search off
+- DNS -> Cloudflare 1.1.1.1 (website lookups only, not game ping)
+- Network card: LSO off, interrupt moderation off, buffers 2048
+- High priority for 24 game executables
+- Memory compression off (bad idea on 8 GB RAM or less)
+- GPU driver timeout 10 s + Fast Startup off
+- Windows Update active hours 08:00-02:00
+- BIOS guide
+Most of these give little or no FPS. Apply them, restart, and if anything feels
+worse press UNDO ALL and restart.
+
+NOT INCLUDED
+- Antivirus (Defender) exclusions: they switch off malware scanning for those
+  folders, for no FPS gain.
+- Disk write caching: already on by default for internal drives.
+- GPU interrupt tweaks (MSI mode): modern drivers already do this; forcing it
+  can stop Windows from starting.
 
 BIOS GUIDE (press Delete or F2 while the PC starts; names differ per brand)
 - XMP (Intel) or EXPO (AMD): runs your RAM at its rated speed. Biggest BIOS win.
