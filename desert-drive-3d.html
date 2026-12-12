@@ -663,7 +663,7 @@ function mkTumble(){const g=new THREE.Group();for(let i=0;i<5;i++){const r=new T
 const devil={x:0,z:0,on:false,t:0};
 function debris(x,y,z,n,col){for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.15+Math.random()*.35,.1+Math.random()*.25,.15+Math.random()*.4),new THREE.MeshStandardMaterial({color:Math.random()<.5?col:0x1a1a1c,metalness:.5,roughness:.5}));m.position.set(x,y+.5,z);m.castShadow=true;launch(m,(Math.random()-.5)*14,4+Math.random()*8,-speed*.4+(Math.random()-.5)*10)}}
 /* ---- follow slap ---- */
-let slapOwe=0,slapBack=0,slapQ=0,slapT=-1,slapDir=1,slapWho='';const slapNames=[];
+let bounceV=0,latKick=0,slapOwe=0,slapBack=0,slapQ=0,slapT=-1,slapDir=1,slapWho='';const slapNames=[];
 const T_HAND=()=>CT('hand',256,256,(x,w,h)=>{x.clearRect(0,0,w,h);x.font='200px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🖐️',w/2,h/2+10)},{repeat:false});
 const slapS=new THREE.Sprite(new THREE.SpriteMaterial({map:T_HAND(),transparent:true,depthWrite:false,fog:false}));slapS.scale.set(2.6,2.6,1);slapS.visible=false;slapS.renderOrder=8;scene.add(slapS);
 function slapUpdate(dt){
@@ -783,13 +783,14 @@ function ensureChunks(sync){const c0=Math.floor(s/CH);for(let ci=c0-BEHIND;ci<=c
  for(const ci of [...chunks.keys()])if(ci<c0-BEHIND-1||ci>c0+AHEAD+2)disposeChunk(ci)}
 function pumpBuild(){buildQ.sort((a,b)=>a-b);while(buildQ.length){const ci=buildQ.shift(),c0=Math.floor(s/CH);if(ci<c0-BEHIND||ci>c0+AHEAD||chunks.has(ci))continue;buildChunk(ci);break}}
 /* ===================================================================== reset */
-function resetRun(){gate=null;slapBack=0;slapOwe=0;$('msg').style.display='none';skip=null;skipRot=0;skipQ.length=0;$('warp').style.opacity=0;s=0;lat=0;psi=0;speed=0;air=0;vAir=0;nitro=.5;combo=0;distLeft=START_DIST;state='play';for(const t of traffic){scene.remove(t.g)}traffic.length=0;for(const f of flying)scene.remove(f.m);flying.length=0;for(const ci of[...chunks.keys()])disposeChunk(ci);buildQ.length=0;ensureChunks(true);camInit=false}
+function resetRun(){gate=null;bounceV=0;latKick=0;slapBack=0;slapOwe=0;$('msg').style.display='none';skip=null;skipRot=0;skipQ.length=0;$('warp').style.opacity=0;s=0;lat=0;psi=0;speed=0;air=0;vAir=0;nitro=.5;combo=0;distLeft=START_DIST;state='play';for(const t of traffic){scene.remove(t.g)}traffic.length=0;for(const f of flying)scene.remove(f.m);flying.length=0;for(const ci of[...chunks.keys()])disposeChunk(ci);buildQ.length=0;ensureChunks(true);camInit=false}
 function finishRun(){state='finish';stateT=0;skip=null;skipRot=0;skipQ.length=0;$('warp').style.opacity=0;vAir=Math.min(vAir,0);clearTimeout(say.t);const m=$('msg');m.style.display='block';m.style.animation='none';m.style.color='#ffe14a';sfx.pickup()}
 function startGate(){const ci=Math.floor(s/CH)+6;gate={ci,s:ci*CH+15,from:LEVEL,to:(LEVEL+1)%3,cd:null,open:false};rebuildFrom(ci-3);for(let i=traffic.length-1;i>=0;i--){const t=traffic[i];if(t.s>gate.s-30){scene.remove(t.g);traffic.splice(i,1)}}sfx.pickup()}
 function rebuildFrom(c0){for(const ci of[...chunks.keys()])if(ci>=c0)disposeChunk(ci);buildQ.length=0;ensureChunks(true)}
 function cancelGate(){const c=gate.ci-3;gate=null;rebuildFrom(c);$('msg').style.display='none';$('msg').dataset.n=''}
 function gotoLevel(n){gate=null;$('msg').style.display='none';setLevel(n);resetRun();$('lvl').innerHTML='LEVEL '+(LEVEL+1)+' / 3<br>'+LEVELS[LEVEL];for(let i=boulders.length-1;i>=0;i--){const b=boulders[i];scene.remove(b.m);scene.remove(b.w);if(b.o){const k=statics.indexOf(b.o);if(k>=0)statics.splice(k,1)}boulders.splice(i,1)}$('flash').style.opacity=1;setTimeout(()=>$('flash').style.opacity=0,350)}
 /* ===================================================================== crash fx */
+function bounceBack(v,lk,hop){bounceV=Math.max(bounceV,v);latKick=lk||0;speed=0;invuln=Math.max(invuln,.9);combo=0;if(hop&&air<=0){vAir=hop;air=.01}}
 function crashFx(x,y,z,power){shake=Math.min(1.2,shake+power);hitFlash=Math.min(1,hitFlash+power);spark(x,y+.6,z,Math.round(30*power),14);for(let i=0;i<6;i++)puff(x+(Math.random()-.5)*2,y+.5,z+(Math.random()-.5)*2,(Math.random()-.5)*6,2+Math.random()*3,(Math.random()-.5)*6,1.2,4.5,1.1,.5,0x9c8a72)}
 function launch(m,vx,vy,vz){if(m.parent)m.parent.remove(m);scene.add(m);flying.push({m,v:new THREE.Vector3(vx,vy,vz),w:new THREE.Vector3((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9),t:0})}
 /* ===================================================================== main update */
@@ -834,6 +835,7 @@ function update(dt){
    if(k>=1){skip=null;skipRot=0;air=.3;vAir=-3;$('warp').style.opacity=0;shake=Math.max(shake,.5);for(let i=0;i<10;i++)puff(P.x+(Math.random()-.5)*4,P.y+.3,P.z,(Math.random()-.5)*7,2,(Math.random()-.5)*7,1,4.5,1,.6)}}
   if(!skip&&(air>0||vAir>0)){vAir-=22*dt;air+=vAir*dt;if(air<=0){air=0;if(vAir<-6){sfx.land();shake+=.3;for(let i=0;i<8;i++)puff(P.x+(Math.random()-.5)*3,P.y+.2,P.z,(Math.random()-.5)*5,1.5,(Math.random()-.5)*5,1,3.5,.9,.5)}vAir=0}}
   if(speed<0)speed=0;distLeft-=speed*DISP*dt;
+  if(bounceV>0||latKick){if(!skip){const m=Math.min(bounceV*dt,s);s-=m;if(!gate)distLeft=Math.min(START_DIST*3,distLeft+m*DISP);lat=clamp(lat+latKick*dt,-(RW+6),RW+6)}const dk=Math.exp(-dt*2.4);bounceV*=dk;latKick*=dk;if(bounceV<.4)bounceV=0;if(Math.abs(latKick)<.3)latKick=0}
   if(slapBack>0&&!skip){const m=Math.min(slapBack,dt*14),ms=Math.min(m,s);slapBack-=m;s-=ms;invuln=Math.max(invuln,.3);speed*=Math.max(0,1-dt*4)}
   if(distLeft<=0){distLeft=0;if(!gate)startGate()}
   if(gate){const G=gate,m=$('msg');
@@ -867,7 +869,7 @@ function update(dt){
   if(o.kind==='roller'&&o.mesh&&!o.hit&&o.s>s-40&&o.s<s+260){o.s-=12*dt;place(o.mesh,o.lat,-o.s);o.mesh.children[0].rotation.x+=12*dt/1.3}
   if(o.kind==='tramp'&&o.mesh){const k=Math.max(0,1-(time-(o.bt||-9))*3);o.mesh.userData.pad.position.y=.32-k*.2}
   if(o.kind==='sweep'&&o.mesh){const th=o.ph+time*1.5*o.dir;o.mesh.userData.bar.rotation.y=th;const dx=lat-o.lat,dz=s-o.s,rr=Math.hypot(dx,dz);
-   if(state==='play'&&invuln<=0&&air<=.85&&rr<7.5){const dl=Math.abs(dx*Math.sin(th)-dz*Math.cos(th));if(dl<1.0||rr<1.2){invuln=1;speed*=.55;psi+=(dx>0?-1:1)*.25*o.dir;sfx.crash();crashFx(P.x,P.y,P.z-1.2,.6)}}continue}
+   if(state==='play'&&invuln<=0&&air<=.85&&rr<7.5){const dl=Math.abs(dx*Math.sin(th)-dz*Math.cos(th));if(dl<1.0||rr<1.2){bounceBack(15,(dx>=0?1:-1)*5,5);psi+=(dx>0?-1:1)*.2*o.dir;sfx.crash();if(sfxOn)beep(180,.3,'sine',.14,520);crashFx(P.x,P.y,P.z-1.2,.6)}}continue}
   if(o.hit)continue;const ds=Math.abs(o.s-s);if(ds>7)continue;
   if(ds<o.hd+2.0&&Math.abs(o.lat-lat)<o.hw+.95&&(air<=(o.h||.25)||o.kind==='token'||o.kind==='hoop')){
    if(o.kind==='hoop'){if(air+.8>o.hh-1.4&&air+.8<o.hh+1.4){o.hit=true;o.mesh.userData.ring.material=hoopDone;boostT=1.2;speed=Math.min(96,speed+18);sfx.pickup();spark(P.x,P.y+1.2,P.z-1,26,12);shake=Math.max(shake,.2)}continue}
@@ -876,16 +878,20 @@ function update(dt){
    if(o.kind==='spike'){o.hit=true;speed*=.5;sfx.crash();crashFx(P.x,P.y,P.z-1.5,.3);continue}
    if(o.kind==='token'){o.hit=true;o.mesh.visible=false;tokStreak=(time-tokLast<1.2)?tokStreak+1:1;tokLast=time;const bonus=150+50*Math.min(tokStreak,10);distLeft=Math.max(0,distLeft-bonus);if(sfxOn)beep(700+60*Math.min(tokStreak,12),.12,'sine',.08);if(tokStreak%6===0)noPop('TOKEN STREAK  −'+(bonus*6)+' M','#ffc400');spark(P.x,P.y+1,P.z-1,4,6);continue}
    if(o.kind==='boost'){if(boostT<=0){boostT=1.6;speed=Math.min(96,speed+26);nitro=Math.min(1,nitro+.15);sfx.nitro();noPop('BOOST!','#00ffb0');shake=Math.max(shake,.25)}continue}
-   if(o.kind==='tnt'){if(invuln>0)continue;o.hit=true;o.mesh.visible=false;invuln=1.2;combo=0;speed*=.6;vAir=10;air=.01;sfx.crash();if(sfxOn)thump(60,.8,1);crashFx(P.x,P.y,P.z-1.5,1.2);debris(P.x,P.y,P.z-2,10,0xc81414);for(let k=0;k<14;k++)puff(P.x+(Math.random()-.5)*4,P.y+.5+Math.random()*2,P.z-2+(Math.random()-.5)*4,(Math.random()-.5)*9,3+Math.random()*5,(Math.random()-.5)*9,1.5,6,1.3,.8,k%2?0xff8a20:0x3a3a3a);$('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);noPop('💥 BOOM!','#ff5a2a');continue}
+   if(o.kind==='tnt'){if(invuln>0)continue;o.hit=true;o.mesh.visible=false;invuln=1.2;combo=0;speed*=.6;vAir=10;air=.01;bounceV=Math.max(bounceV,9);speed=0;sfx.crash();if(sfxOn)thump(60,.8,1);crashFx(P.x,P.y,P.z-1.5,1.2);debris(P.x,P.y,P.z-2,10,0xc81414);for(let k=0;k<14;k++)puff(P.x+(Math.random()-.5)*4,P.y+.5+Math.random()*2,P.z-2+(Math.random()-.5)*4,(Math.random()-.5)*9,3+Math.random()*5,(Math.random()-.5)*9,1.5,6,1.3,.8,k%2?0xff8a20:0x3a3a3a);$('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);noPop('💥 BOOM!','#ff5a2a');continue}
    if(o.kind==='nitro'){o.hit=true;o.mesh.visible=false;nitro=Math.min(1,nitro+.3);sfx.pickup();noPop('+NITRO','#7fe0ff');continue}
    if(o.kind==='sand'){slowSand=.5;if(Math.random()<.7)puff(P.x+(Math.random()-.5)*2,P.y+.2,P.z+1.5,(Math.random()-.5)*3,1.5,2,1,3.2,.8,.5);continue}
    if(o.kind==='oil'){if(oilT<=0){noPop('SLIPPERY!','#ffd400');oilT=1.6;psi+=(Math.random()<.5?-1:1)*.25;sfx.near()}continue}
    if(o.kind==='tramp'){if(air<=0){vAir=17;air=.01;o.bt=time;sfx.jump();if(sfxOn)beep(220,.35,'sine',.12,660)}continue}
    if(o.kind==='ramp'){if(air<=0&&speed>12){vAir=Math.min(14,speed*.2);air=.01;sfx.jump()}continue}
    if(invuln>0&&!o.light)continue;
+   if(o.kind==='pend'){const sw=Math.cos(time*1.5+o.ph)>=0?1:-1;bounceBack(8,sw*10,6.5);psi+=-sw*.3;sfx.crash();if(sfxOn)thump(70,.6,.9);crashFx(P.x,P.y,P.z-1.5,.9);continue}
    o.hit=true;
    if(o.light){if(o.kind==='duck'&&sfxOn)beep(1500+Math.random()*500,.09,'square',.05,900);if(o.kind==='pin'&&time-pinT>1.5){pinT=time;noPop('🎳 STRIKE!','#ffffff');}if(o.kind==='ball'&&time-pinT>1){pinT=time;noPop('BOING!','#ff7ad1')}speed*=o.m||.8;sfx.light();crashFx(P.x,P.y,P.z-1.5,.25);const dir=Math.sign(o.lat-lat)||1;launch(o.mesh,dir*(4+Math.random()*5),7+Math.random()*6,-speed*.5-6)}
-   else{if(o.kind==='roller')launch(o.mesh,(Math.random()-.5)*10,9,-speed*.6-8);speed*=.32;invuln=1.0;combo=0;sfx.crash();debris(P.x,P.y,P.z-1.8,6,0xc8242a);crashFx(P.x,P.y,P.z-1.8,.9);psi+=(Math.random()-.5)*.5;noPop('CRASH!','#ff5a5a')}
+   else{const v0=speed;sfx.crash();crashFx(P.x,P.y,P.z-1.8,.9);psi+=(Math.random()-.5)*.3;
+    if(o.kind==='roller'){launch(o.mesh,(Math.random()-.5)*6,10,14);bounceBack(18,0,4);if(sfxOn)beep(160,.35,'sine',.14,480)}
+    else if(o.kind==='barrier'){launch(o.mesh,(Math.random()-.5)*4,5+v0*.08,-v0*.6-6);bounceBack(4+v0*.1)}
+    else{/* rock / boulder: shatters, car rebounds */o.mesh.visible=false;const oz=-o.s,ox=roadX(oz)+o.lat,oy=roadY(oz);debris(ox,oy+.6,oz,12,0x8a7a6a);for(let k=0;k<8;k++)puff(ox+(Math.random()-.5)*2,oy+.5+Math.random()*1.5,oz+(Math.random()-.5)*2,(Math.random()-.5)*7,2+Math.random()*4,(Math.random()-.5)*7,1.4,5,1.2,.7,0x9a8a7a);bounceBack(5+v0*.12)}}
   }}
  /* traffic */
  spawnT-=dt;if(spawnT<=0&&state==='play'&&started){spawnT=lerp(1.0,.65,diffNow())*(.7+Math.random()*.6);if(traffic.length<15&&s>150&&!(gate&&!gate.open))spawnTraffic()}
