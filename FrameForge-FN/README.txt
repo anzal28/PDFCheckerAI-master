@@ -37,8 +37,14 @@ Network / ping
 - Windows Update stops uploading updates to other PCs (frees your upload)
 - Fortnite traffic marked high priority (only helps if your router supports QoS)
 - Lists apps that are using your internet while you play
-- TEST MY PING button: pings every Fortnite region and tells you the fastest one
+- TEST PING button: pings every Fortnite region and tells you the fastest one
   to pick in Fortnite (Settings > Game > Matchmaking Region)
+
+CHECK MY PC button (read-only, changes nothing)
+- Tells you if your RAM is running slower than it should (XMP/EXPO off in BIOS)
+- Warns if you only have one RAM stick (single channel costs a lot of FPS)
+- Shows how old your graphics driver is
+- Warns if your laptop is on battery or your disk is nearly full
 
 ABOUT PING
 Ping is mostly the distance to the server and your internet connection. No tweak

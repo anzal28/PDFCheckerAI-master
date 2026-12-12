@@ -352,6 +352,49 @@ function Test-FortnitePing {
     else { Log 'Could not reach Epic''s ping servers (firewall or they changed the addresses).' }
 }
 
+# ---------- PC CHECK (read-only, changes nothing) ----------
+function Test-MyPC {
+    Log '--- PC check (nothing is changed) ---'
+    try {
+        $sticks = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop)
+        $gb = [math]::Round((($sticks | Measure-Object Capacity -Sum).Sum) / 1GB)
+        $cur = ($sticks | Where-Object ConfiguredClockSpeed | Measure-Object ConfiguredClockSpeed -Minimum).Minimum
+        $rated = ($sticks | Where-Object Speed | Measure-Object Speed -Maximum).Maximum
+        $type = ($sticks | Select-Object -First 1).SMBIOSMemoryType
+        $ddr = switch ($type) { 26 { 'DDR4' } 34 { 'DDR5' } default { 'RAM' } }
+        Log ("RAM: {0} GB {1}, {2} stick(s), running at {3} MT/s." -f $gb, $ddr, $sticks.Count, $cur)
+        if ($rated -and $cur -and $cur -lt $rated) {
+            Log "  ! Your RAM is rated for $rated MT/s but runs at $cur. Turn on XMP (Intel) or EXPO (AMD) in your BIOS."
+        } elseif (($ddr -eq 'DDR4' -and $cur -le 2400) -or ($ddr -eq 'DDR5' -and $cur -le 4800)) {
+            Log "  ! $cur MT/s is the default safe speed. If your RAM box says a higher speed, turn on XMP/EXPO in your BIOS for more FPS."
+        } else { Log '  OK: RAM speed looks good.' }
+        if ($sticks.Count -eq 1) { Log '  ! Only one RAM stick = single channel. Adding a matching second stick can give a big FPS boost.' }
+        if ($gb -lt 16) { Log '  ! Less than 16 GB RAM: close Chrome/Discord while playing.' }
+    } catch { Log 'RAM: could not read.' }
+    try {
+        foreach ($g in Get-CimInstance Win32_VideoController -ErrorAction Stop) {
+            if (-not $g.DriverDate) { continue }
+            $age = [int]((Get-Date) - $g.DriverDate).TotalDays
+            Log ("GPU: {0}, driver {1} days old." -f $g.Name, $age)
+            if ($age -gt 120) { Log '  ! Driver is old. Update it (NVIDIA App / AMD Adrenalin / Intel Arc Control) for Fortnite fixes and FPS.' }
+        }
+    } catch { Log 'GPU: could not read.' }
+    try {
+        $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue
+        if ($bat) {
+            if ($bat.BatteryStatus -eq 1) { Log 'Laptop: running on BATTERY. Plug in the charger: laptops slow down a lot on battery.' }
+            else { Log 'Laptop: plugged in. Good.' }
+        }
+    } catch { }
+    try {
+        $sysDrive = Get-PSDrive ($env:SystemDrive.TrimEnd(':'))
+        $freeGb = [math]::Round($sysDrive.Free / 1GB)
+        Log "Disk: $freeGb GB free on $env:SystemDrive."
+        if ($freeGb -lt 20) { Log '  ! Low disk space can cause stutter. Free up some space.' }
+    } catch { }
+    Log 'PC check done.'
+}
+
 function Undo-All {
     Log 'Undoing all tweaks...'
     $n = Restore-Registry
@@ -487,12 +530,19 @@ New-Check $g3 'Stop Windows Update uploading to other PCs' 'Windows can share up
 New-Check $g3 'Prioritise Fortnite traffic (QoS)' 'Marks Fortnite packets as high priority. Only helps if your router supports QoS / DSCP, otherwise does nothing.' $true { T-Qos } 2 | Out-Null
 New-Check $g3 'Check for apps using your internet' 'Lists running apps (cloud sync, launchers, torrents, browsers) that can eat bandwidth while you play.' $true { T-BandwidthHogs } 3 | Out-Null
 $bPing = New-Object Windows.Forms.Button
-$bPing.Text = 'TEST MY PING'; $bPing.FlatStyle = 'Flat'; $bPing.FlatAppearance.BorderSize = 0
+$bPing.Text = 'TEST PING'; $bPing.FlatStyle = 'Flat'; $bPing.FlatAppearance.BorderSize = 0
 $bPing.BackColor = [Drawing.Color]::FromArgb(40, 140, 110); $bPing.ForeColor = [Drawing.Color]::White
 $bPing.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
-$bPing.Location = New-Object Drawing.Point(430, 30); $bPing.Size = New-Object Drawing.Size(236, 40)
+$bPing.Location = New-Object Drawing.Point(430, 30); $bPing.Size = New-Object Drawing.Size(114, 40)
 $tip.SetToolTip($bPing, 'Pings every Fortnite region and tells you which matchmaking region is fastest for you.')
 $g3.Controls.Add($bPing)
+$bCheck = New-Object Windows.Forms.Button
+$bCheck.Text = 'CHECK MY PC'; $bCheck.FlatStyle = 'Flat'; $bCheck.FlatAppearance.BorderSize = 0
+$bCheck.BackColor = [Drawing.Color]::FromArgb(40, 110, 170); $bCheck.ForeColor = [Drawing.Color]::White
+$bCheck.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$bCheck.Location = New-Object Drawing.Point(552, 30); $bCheck.Size = New-Object Drawing.Size(114, 40)
+$tip.SetToolTip($bCheck, 'Read-only check: RAM speed (XMP), RAM sticks, graphics driver age, laptop on battery, free disk space. Changes nothing.')
+$g3.Controls.Add($bCheck)
 $pnote = New-Object Windows.Forms.Label
 $pnote.Text = "Biggest ping wins: use an Ethernet cable,`npick the fastest region, close downloads."
 $pnote.ForeColor = $dim; $pnote.AutoSize = $true; $pnote.Location = New-Object Drawing.Point(430, 80)
@@ -520,6 +570,7 @@ $bLog   = New-Btn 'Open folder' 584 118 ([Drawing.Color]::FromArgb(55, 55, 80))
 
 $bRec.Add_Click({ foreach ($c in $script:Checks) { $c.Checked = $c.Tag.Default }; $script:PerfBox.Checked = $false; Log 'Recommended options selected.' })
 $bLog.Add_Click({ Start-Process explorer.exe $DataDir })
+$bCheck.Add_Click({ $form.UseWaitCursor = $true; Test-MyPC; $form.UseWaitCursor = $false })
 $bPing.Add_Click({ $form.UseWaitCursor = $true; $bPing.Enabled = $false; Test-FortnitePing; $bPing.Enabled = $true; $form.UseWaitCursor = $false })
 $bApply.Add_Click({
     $form.UseWaitCursor = $true; $bApply.Enabled = $false; $bUndo.Enabled = $false
