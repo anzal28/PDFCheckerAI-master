@@ -31,6 +31,21 @@ Fortnite
 - Competitive settings file: your frame cap, VSync off, motion blur off,
   low shadows / effects / post-processing / foliage / anti-aliasing
 - Optional: Performance rendering mode (best for low-end PCs and laptops)
+Network / ping
+- Network adapter power saving off (Green Ethernet / Wi-Fi power saving cause ping spikes)
+- Windows Update stops uploading updates to other PCs (frees your upload)
+- Fortnite traffic marked high priority (only helps if your router supports QoS)
+- Lists apps that are using your internet while you play
+- TEST MY PING button: pings every Fortnite region and tells you the fastest one
+  to pick in Fortnite (Settings > Game > Matchmaking Region)
+
+ABOUT PING
+Ping is mostly the distance to the server and your internet connection. No tweak
+can make the server closer. The things that really lower it:
+- Use an Ethernet cable instead of Wi-Fi (the biggest win, also fixes spikes)
+- Pick the matchmaking region with the lowest ping
+- Pause downloads, cloud sync and streaming on every device in the house
+The network tweaks above mainly remove spikes and lag caused by your own PC.
 
 IS IT SAFE FOR MY ACCOUNT?
 It only changes Windows settings and Fortnite's own settings file (the same file

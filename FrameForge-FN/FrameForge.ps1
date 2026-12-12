@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
 # ---------- backup store ----------
 # Values: original registry values (path|name -> entry), keys we created, original power plan.
-$script:Backup = @{ Saved = @{}; CreatedKeys = @(); PowerPlan = $null; CreatedPlan = $null }
+$script:Backup = @{ Saved = @{}; CreatedKeys = @(); PowerPlan = $null; CreatedPlan = $null; NetAdv = @(); Qos = $false }
 if (Test-Path $BackupFile) {
     try {
         $j = Get-Content $BackupFile -Raw | ConvertFrom-Json
@@ -34,6 +34,8 @@ if (Test-Path $BackupFile) {
         if ($j.CreatedKeys) { $script:Backup.CreatedKeys = @($j.CreatedKeys) }
         $script:Backup.PowerPlan   = $j.PowerPlan
         $script:Backup.CreatedPlan = $j.CreatedPlan
+        if ($j.NetAdv) { $script:Backup.NetAdv = @($j.NetAdv) }
+        $script:Backup.Qos = [bool]$j.Qos
     } catch { }
 }
 function Save-Backup { $script:Backup | ConvertTo-Json -Depth 6 | Set-Content -Path $BackupFile -Encoding UTF8 }
@@ -272,6 +274,76 @@ function T-FortniteSettings([int]$Cap, [bool]$PerfMode) {
     Log ("Fortnite competitive settings written (frame cap {0}{1}). Backup saved." -f $capTxt, $(if ($PerfMode) { ', Performance mode' } else { '' }))
 }
 
+# ---------- NETWORK ----------
+function T-DeliveryOpt {
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' 0
+    Log 'Windows Update no longer uploads updates to other PCs (frees your upload).'
+}
+
+function T-AdapterPower {
+    $n = 0
+    $ads = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up'
+    foreach ($a in $ads) {
+        $props = Get-NetAdapterAdvancedProperty -Name $a.Name -AllProperties -ErrorAction SilentlyContinue |
+            Where-Object { $_.RegistryKeyword -in '*EEE', 'EEELinkAdvertisement', 'GreenEthernet', 'EnableGreenEthernet', 'PowerSavingMode', 'ULPMode', 'AdvancedEEE' }
+        foreach ($pr in $props) {
+            $old = "$($pr.RegistryValue)"
+            if ($old -eq '0') { continue }
+            if (-not ($script:Backup.NetAdv | Where-Object { $_.Adapter -eq $a.Name -and $_.Key -eq $pr.RegistryKeyword })) {
+                $script:Backup.NetAdv += [pscustomobject]@{ Adapter = $a.Name; Key = $pr.RegistryKeyword; Value = $old }
+            }
+            try { Set-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword $pr.RegistryKeyword -RegistryValue 0 -NoRestart -ErrorAction Stop; $n++ } catch { }
+        }
+    }
+    $wifi = '19cbb8fa-5279-450e-9fac-8a3d5fedd0c1'; $wset = '12bbebe6-58d6-4636-95bb-3217ef867c1a'
+    if ($script:Backup.CreatedPlan) {
+        powercfg /setacvalueindex $script:Backup.CreatedPlan $wifi $wset 0 2>&1 | Out-Null
+        powercfg /setdcvalueindex $script:Backup.CreatedPlan $wifi $wset 0 2>&1 | Out-Null
+        powercfg /setactive $script:Backup.CreatedPlan 2>&1 | Out-Null
+        Log 'Wi-Fi power saving off (inside the FrameForge power plan).'
+    }
+    if ($n -gt 0) { Restart-NetAdapter -Name ($ads.Name) -Confirm:$false -ErrorAction SilentlyContinue }
+    Log "Network adapter power saving off ($n setting(s) changed; internet may blink for a few seconds)."
+}
+
+function T-Qos {
+    Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\QoS' 'Do not use NLA' '1' 'String'
+    Remove-NetQosPolicy -Name 'FrameForge Fortnite' -Confirm:$false -ErrorAction SilentlyContinue
+    New-NetQosPolicy -Name 'FrameForge Fortnite' -AppPathNameMatchCondition 'FortniteClient-Win64-Shipping.exe' -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null
+    $script:Backup.Qos = $true
+    Log 'Fortnite traffic marked as high priority (helps if your router supports QoS/DSCP).'
+}
+
+function T-BandwidthHogs {
+    $hogs = @{ 'OneDrive' = 'OneDrive sync'; 'Dropbox' = 'Dropbox'; 'GoogleDriveFS' = 'Google Drive'; 'steam' = 'Steam (downloads)';
+               'EpicGamesLauncher' = 'Epic Launcher (downloads)'; 'Battle.net' = 'Battle.net'; 'qbittorrent' = 'qBittorrent'; 'uTorrent' = 'uTorrent';
+               'BitTorrent' = 'BitTorrent'; 'Spotify' = 'Spotify'; 'chrome' = 'Chrome'; 'msedge' = 'Edge'; 'Discord' = 'Discord' }
+    $found = foreach ($k in $hogs.Keys) { if (Get-Process -Name $k -ErrorAction SilentlyContinue) { $hogs[$k] } }
+    if ($found) { Log ("Apps that can use your internet while you play: " + (($found | Sort-Object) -join ', ') + '. Close or pause what you don''t need.') }
+    else { Log 'No common bandwidth-heavy apps running.' }
+}
+
+function Test-FortnitePing {
+    Log '--- Ping to Fortnite regions (lower is better) ---'
+    $regions = [ordered]@{ 'NA East' = 'ping-nae.ds.on.epicgames.com'; 'NA Central' = 'ping-nac.ds.on.epicgames.com'; 'NA West' = 'ping-naw.ds.on.epicgames.com';
+                           'Europe' = 'ping-eu.ds.on.epicgames.com'; 'Brazil' = 'ping-br.ds.on.epicgames.com'; 'Oceania' = 'ping-oce.ds.on.epicgames.com';
+                           'Asia' = 'ping-asia.ds.on.epicgames.com'; 'Middle East' = 'ping-me.ds.on.epicgames.com' }
+    $best = $null; $bestMs = 99999
+    foreach ($r in $regions.Keys) {
+        $ms = $null
+        try {
+            $res = Test-Connection -ComputerName $regions[$r] -Count 4 -ErrorAction Stop
+            $ms = [math]::Round(($res | Measure-Object ResponseTime -Average).Average)
+        } catch { }
+        if ($ms -ne $null) {
+            Log ("  {0,-12} {1} ms" -f $r, $ms)
+            if ($ms -lt $bestMs) { $bestMs = $ms; $best = $r }
+        } else { Log ("  {0,-12} no reply" -f $r) }
+    }
+    if ($best) { Log "Best region: $best ($bestMs ms). In Fortnite: Settings > Game > Matchmaking Region > $best." }
+    else { Log 'Could not reach Epic''s ping servers (firewall or they changed the addresses).' }
+}
+
 function Undo-All {
     Log 'Undoing all tweaks...'
     $n = Restore-Registry
@@ -282,6 +354,15 @@ function Undo-All {
     }
     if ($script:Backup.CreatedPlan) { powercfg /delete $script:Backup.CreatedPlan 2>&1 | Out-Null }
     $script:Backup.PowerPlan = $null; $script:Backup.CreatedPlan = $null
+    foreach ($e in @($script:Backup.NetAdv)) {
+        try { Set-NetAdapterAdvancedProperty -Name $e.Adapter -RegistryKeyword $e.Key -RegistryValue $e.Value -NoRestart -ErrorAction Stop } catch { Log "  could not restore $($e.Adapter) $($e.Key)" }
+    }
+    if (@($script:Backup.NetAdv).Count) {
+        Restart-NetAdapter -Name (@($script:Backup.NetAdv | ForEach-Object Adapter | Select-Object -Unique)) -Confirm:$false -ErrorAction SilentlyContinue
+        Log '  Network adapter settings restored.'
+    }
+    $script:Backup.NetAdv = @()
+    if ($script:Backup.Qos) { Remove-NetQosPolicy -Name 'FrameForge Fortnite' -Confirm:$false -ErrorAction SilentlyContinue; $script:Backup.Qos = $false; Log '  Fortnite traffic priority removed.' }
     $ini = Get-ChildItem $DataDir -Filter 'GameUserSettings-*.ini' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
     if ($ini -and (Test-Path $IniDir)) {
         if (Get-Process -Name 'FortniteClient-Win64-Shipping' -ErrorAction SilentlyContinue) { Log '  Fortnite is running: close it and press Undo all again to restore its settings.' }
@@ -301,7 +382,7 @@ $accent = [Drawing.Color]::FromArgb(140, 90, 255); $fg = [Drawing.Color]::FromAr
 
 $form = New-Object Windows.Forms.Form
 $form.Text = $AppName
-$form.ClientSize = New-Object Drawing.Size(720, 690)
+$form.ClientSize = New-Object Drawing.Size(720, 830)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -392,11 +473,28 @@ $note.ForeColor = $dim; $note.AutoSize = $true
 $note.Location = New-Object Drawing.Point(14, 200)
 $g2.Controls.Add($note)
 
+$g3 = New-Group 'NETWORK / PING' 18 392 684 136
+New-Check $g3 'Network adapter power saving off' 'Turns off Energy Efficient / Green Ethernet and Wi-Fi power saving, which can cause ping spikes. Your internet blinks for a few seconds.' $true { T-AdapterPower } 0 | Out-Null
+New-Check $g3 'Stop Windows Update uploading to other PCs' 'Windows can share updates with other PCs using your upload. Turning it off frees bandwidth.' $true { T-DeliveryOpt } 1 | Out-Null
+New-Check $g3 'Prioritise Fortnite traffic (QoS)' 'Marks Fortnite packets as high priority. Only helps if your router supports QoS / DSCP, otherwise does nothing.' $true { T-Qos } 2 | Out-Null
+New-Check $g3 'Check for apps using your internet' 'Lists running apps (cloud sync, launchers, torrents, browsers) that can eat bandwidth while you play.' $true { T-BandwidthHogs } 3 | Out-Null
+$bPing = New-Object Windows.Forms.Button
+$bPing.Text = 'TEST MY PING'; $bPing.FlatStyle = 'Flat'; $bPing.FlatAppearance.BorderSize = 0
+$bPing.BackColor = [Drawing.Color]::FromArgb(40, 140, 110); $bPing.ForeColor = [Drawing.Color]::White
+$bPing.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$bPing.Location = New-Object Drawing.Point(430, 30); $bPing.Size = New-Object Drawing.Size(236, 40)
+$tip.SetToolTip($bPing, 'Pings every Fortnite region and tells you which matchmaking region is fastest for you.')
+$g3.Controls.Add($bPing)
+$pnote = New-Object Windows.Forms.Label
+$pnote.Text = "Biggest ping wins: use an Ethernet cable,`npick the fastest region, close downloads."
+$pnote.ForeColor = $dim; $pnote.AutoSize = $true; $pnote.Location = New-Object Drawing.Point(430, 80)
+$g3.Controls.Add($pnote)
+
 $script:LogBox = New-Object Windows.Forms.TextBox
 $script:LogBox.Multiline = $true; $script:LogBox.ReadOnly = $true; $script:LogBox.ScrollBars = 'Vertical'
 $script:LogBox.BackColor = [Drawing.Color]::FromArgb(10, 10, 16); $script:LogBox.ForeColor = [Drawing.Color]::FromArgb(160, 255, 180)
 $script:LogBox.Font = New-Object Drawing.Font('Consolas', 9)
-$script:LogBox.Location = New-Object Drawing.Point(18, 450); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
+$script:LogBox.Location = New-Object Drawing.Point(18, 592); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
 $form.Controls.Add($script:LogBox)
 
 function New-Btn([string]$text, [int]$x, [int]$w, $color) {
@@ -404,7 +502,7 @@ function New-Btn([string]$text, [int]$x, [int]$w, $color) {
     $b.Text = $text; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.BackColor = $color; $b.ForeColor = [Drawing.Color]::White
     $b.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5)
-    $b.Location = New-Object Drawing.Point($x, 396); $b.Size = New-Object Drawing.Size($w, 42)
+    $b.Location = New-Object Drawing.Point($x, 538); $b.Size = New-Object Drawing.Size($w, 42)
     $form.Controls.Add($b); return $b
 }
 $bApply = New-Btn 'APPLY SELECTED' 18 250 $accent
@@ -414,6 +512,7 @@ $bLog   = New-Btn 'Open folder' 584 118 ([Drawing.Color]::FromArgb(55, 55, 80))
 
 $bRec.Add_Click({ foreach ($c in $script:Checks) { $c.Checked = $c.Tag.Default }; $script:PerfBox.Checked = $false; Log 'Recommended options selected.' })
 $bLog.Add_Click({ Start-Process explorer.exe $DataDir })
+$bPing.Add_Click({ $form.UseWaitCursor = $true; $bPing.Enabled = $false; Test-FortnitePing; $bPing.Enabled = $true; $form.UseWaitCursor = $false })
 $bApply.Add_Click({
     $form.UseWaitCursor = $true; $bApply.Enabled = $false; $bUndo.Enabled = $false
     Log '--- Applying ---'
