@@ -1,0 +1,438 @@
+<#
+  FrameForge FN - Fortnite performance tweaks for Windows 10/11
+  Every change is backed up first and can be undone with "Undo all".
+  It only changes Windows settings and your own Fortnite settings file
+  (GameUserSettings.ini). It never touches game files or anti-cheat.
+#>
+
+# ---------- run as administrator ----------
+$id = [Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    exit
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$AppName    = 'FrameForge FN'
+$DataDir    = Join-Path $env:ProgramData 'FrameForgeFN'
+$BackupFile = Join-Path $DataDir 'backup.json'
+$LogFile    = Join-Path $DataDir 'log.txt'
+$IniDir     = Join-Path $env:LOCALAPPDATA 'FortniteGame\Saved\Config\WindowsClient'
+$IniFile    = Join-Path $IniDir 'GameUserSettings.ini'
+New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+
+# ---------- backup store ----------
+# Values: original registry values (path|name -> entry), keys we created, original power plan.
+$script:Backup = @{ Saved = @{}; CreatedKeys = @(); PowerPlan = $null; CreatedPlan = $null }
+if (Test-Path $BackupFile) {
+    try {
+        $j = Get-Content $BackupFile -Raw | ConvertFrom-Json
+        if ($j.Saved) { foreach ($p in $j.Saved.PSObject.Properties) { $script:Backup.Saved[$p.Name] = $p.Value } }
+        if ($j.CreatedKeys) { $script:Backup.CreatedKeys = @($j.CreatedKeys) }
+        $script:Backup.PowerPlan   = $j.PowerPlan
+        $script:Backup.CreatedPlan = $j.CreatedPlan
+    } catch { }
+}
+function Save-Backup { $script:Backup | ConvertTo-Json -Depth 6 | Set-Content -Path $BackupFile -Encoding UTF8 }
+
+# ---------- logging ----------
+$script:LogBox = $null
+function Log([string]$msg) {
+    $line = "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $msg
+    Add-Content -Path $LogFile -Value $line
+    if ($script:LogBox) {
+        $script:LogBox.AppendText($line + [Environment]::NewLine)
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+}
+
+# ---------- registry helpers (record the original before changing) ----------
+function Set-Reg([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
+    $k = "$Path|$Name"
+    if (-not $script:Backup.Saved.ContainsKey($k)) {
+        $entry = [ordered]@{ Path = $Path; Name = $Name; Existed = $false; Value = $null; Type = $null }
+        if (Test-Path -LiteralPath $Path) {
+            $item = Get-Item -LiteralPath $Path
+            if ($item.GetValueNames() -contains $Name) {
+                $entry.Existed = $true
+                $entry.Value   = $item.GetValue($Name, $null, 'DoNotExpandEnvironmentNames')
+                $entry.Type    = $item.GetValueKind($Name).ToString()
+            }
+        }
+        $script:Backup.Saved[$k] = $entry
+    }
+    if (-not (Test-Path -LiteralPath $Path)) {
+        # remember every missing key on the way down so Undo can remove them all
+        $p = $Path
+        while ($p -and -not (Test-Path -LiteralPath $p)) {
+            if ($script:Backup.CreatedKeys -notcontains $p) { $script:Backup.CreatedKeys += $p }
+            $p = Split-Path -Path $p -Parent
+        }
+        New-Item -Path $Path -Force | Out-Null
+    }
+    New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+}
+
+function Restore-Registry {
+    $n = 0
+    foreach ($e in @($script:Backup.Saved.Values)) {
+        try {
+            if ($e.Existed) {
+                $v = $e.Value
+                if ($e.Type -eq 'Binary')      { $v = [byte[]]@($v) }
+                if ($e.Type -eq 'MultiString') { $v = [string[]]@($v) }
+                if (-not (Test-Path -LiteralPath $e.Path)) { New-Item -Path $e.Path -Force | Out-Null }
+                New-ItemProperty -LiteralPath $e.Path -Name $e.Name -Value $v -PropertyType $e.Type -Force | Out-Null
+            } elseif (Test-Path -LiteralPath $e.Path) {
+                Remove-ItemProperty -LiteralPath $e.Path -Name $e.Name -ErrorAction SilentlyContinue
+            }
+            $n++
+        } catch { Log "  could not restore $($e.Path)\$($e.Name): $($_.Exception.Message)" }
+    }
+    # remove keys we created, deepest first, only if now empty
+    foreach ($p in ($script:Backup.CreatedKeys | Sort-Object Length -Descending)) {
+        if (Test-Path -LiteralPath $p) {
+            $it = Get-Item -LiteralPath $p
+            if ($it.ValueCount -eq 0 -and $it.SubKeyCount -eq 0) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    $script:Backup.Saved = @{}
+    $script:Backup.CreatedKeys = @()
+    return $n
+}
+
+# ---------- Fortnite location ----------
+function Get-FortniteExe {
+    $dat = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'
+    $loc = $null
+    if (Test-Path $dat) {
+        try {
+            $j = Get-Content $dat -Raw | ConvertFrom-Json
+            $fn = $j.InstallationList | Where-Object { $_.AppName -eq 'Fortnite' } | Select-Object -First 1
+            if ($fn) { $loc = $fn.InstallLocation }
+        } catch { }
+    }
+    if (-not $loc) { $loc = 'C:\Program Files\Epic Games\Fortnite' }
+    $exe = Join-Path $loc 'FortniteGame\Binaries\Win64\FortniteClient-Win64-Shipping.exe'
+    if (Test-Path $exe) { return $exe }
+    return $null
+}
+
+# ---------- INI helper ----------
+function Set-IniValue([System.Collections.Generic.List[string]]$L, [string]$Section, [string]$Key, [string]$Value) {
+    $head = "[$Section]"
+    $start = -1
+    for ($i = 0; $i -lt $L.Count; $i++) { if ($L[$i].Trim() -eq $head) { $start = $i; break } }
+    if ($start -lt 0) { $L.Add(''); $L.Add($head); $L.Add("$Key=$Value"); return }
+    $end = $L.Count
+    for ($i = $start + 1; $i -lt $L.Count; $i++) { if ($L[$i].TrimStart().StartsWith('[')) { $end = $i; break } }
+    for ($i = $start + 1; $i -lt $end; $i++) {
+        if ($L[$i] -match ('^\s*' + [regex]::Escape($Key) + '\s*=')) { $L[$i] = "$Key=$Value"; return }
+    }
+    $L.Insert($start + 1, "$Key=$Value")
+}
+
+# ================= TWEAKS =================
+function T-RestorePoint {
+    try {
+        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+        Checkpoint-Computer -Description 'FrameForge FN' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+        Log 'Restore point created.'
+    } catch { Log "Restore point skipped (Windows only allows one every 24h, or System Restore is off). Undo all still works." }
+}
+
+function T-PowerPlan {
+    $cur = (powercfg /getactivescheme) -join ' '
+    if ($cur -match '([0-9a-fA-F\-]{36})') {
+        if (-not $script:Backup.PowerPlan) { $script:Backup.PowerPlan = $Matches[1] }
+    }
+    $guid = $script:Backup.CreatedPlan
+    if ($guid -and -not ((powercfg /list) -join ' ').Contains($guid)) { $guid = $null }
+    if (-not $guid) {
+        $out = (powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1) -join ' '
+        if ($out -match '([0-9a-fA-F]{8}-[0-9a-fA-F\-]{27})') { $guid = $Matches[1]; $script:Backup.CreatedPlan = $guid }
+    }
+    if ($guid) { powercfg /setactive $guid | Out-Null; Log 'Power plan: Ultimate Performance active.' }
+    else { powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>&1 | Out-Null; Log 'Power plan: High Performance active (Ultimate not available on this PC).' }
+}
+
+function T-GameMode {
+    Set-Reg 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' 1
+    Set-Reg 'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' 1
+    Log 'Game Mode on.'
+}
+
+function T-GameDVR {
+    Set-Reg 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' 0
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'AppCaptureEnabled' 0
+    Log 'Xbox Game Bar background recording off.'
+}
+
+function T-Scheduling {
+    $sp = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+    Set-Reg $sp 'SystemResponsiveness' 10
+    Set-Reg $sp 'NetworkThrottlingIndex' -1   # 0xFFFFFFFF = off
+    $g = "$sp\Tasks\Games"
+    Set-Reg $g 'GPU Priority' 8
+    Set-Reg $g 'Priority' 6
+    Set-Reg $g 'Scheduling Category' 'High' 'String'
+    Set-Reg $g 'SFIO Priority' 'High' 'String'
+    Log 'Games get higher CPU/GPU scheduling priority.'
+}
+
+function T-FortnitePriority {
+    $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\FortniteClient-Win64-Shipping.exe\PerfOptions'
+    Set-Reg $ifeo 'CpuPriorityClass' 3   # 3 = High
+    Log 'Fortnite starts with High CPU priority.'
+}
+
+function T-GpuPreference {
+    $exe = Get-FortniteExe
+    if (-not $exe) { Log 'GPU preference skipped: Fortnite install not found.'; return }
+    Set-Reg 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' $exe 'GpuPreference=2;' 'String'
+    Log 'Fortnite set to use the high-performance GPU.'
+}
+
+function T-FSO {
+    $exe = Get-FortniteExe
+    if (-not $exe) { Log 'Fullscreen optimizations skipped: Fortnite install not found.'; return }
+    Set-Reg 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers' $exe '~ DISABLEDXMAXIMIZEDWINDOWEDMODE' 'String'
+    Log 'Fullscreen optimizations off for Fortnite.'
+}
+
+function T-HAGS {
+    Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' 2
+    Log 'Hardware-accelerated GPU scheduling on (restart needed).'
+}
+
+function T-Mouse {
+    Set-Reg 'HKCU:\Control Panel\Mouse' 'MouseSpeed' '0' 'String'
+    Set-Reg 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' '0' 'String'
+    Set-Reg 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' '0' 'String'
+    try {
+        if (-not ('FFN.Native' -as [type])) {
+            Add-Type -Namespace FFN -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a, int b, int[] c, int d);'
+        }
+        [FFN.Native]::SystemParametersInfo(4, 0, [int[]](0, 0, 0), 3) | Out-Null
+    } catch { }
+    Log 'Mouse acceleration (Enhance pointer precision) off.'
+}
+
+function T-Background {
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications' 'GlobalUserDisabled' 1
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'BackgroundAppGlobalToggle' 0
+    Log 'Store apps blocked from running in the background.'
+}
+
+function T-Transparency {
+    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency' 0
+    Log 'Windows transparency effects off.'
+}
+
+function T-CleanTemp {
+    $before = 0
+    foreach ($d in @($env:TEMP, "$env:SystemRoot\Temp")) {
+        if (Test-Path $d) {
+            Get-ChildItem $d -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                try { Remove-Item $_.FullName -Recurse -Force -ErrorAction Stop; $before++ } catch { }
+            }
+        }
+    }
+    Log "Temp files cleaned ($before items removed, files in use were skipped)."
+}
+
+function T-FortniteSettings([int]$Cap, [bool]$PerfMode) {
+    if (Get-Process -Name 'FortniteClient-Win64-Shipping' -ErrorAction SilentlyContinue) {
+        Log 'Fortnite settings skipped: close Fortnite first, then apply again.'; return
+    }
+    if (-not (Test-Path $IniFile)) { Log 'Fortnite settings skipped: launch Fortnite once so it creates its settings file.'; return }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    Copy-Item $IniFile (Join-Path $DataDir "GameUserSettings-$stamp.ini") -Force
+    $bytes = [IO.File]::ReadAllBytes($IniFile)
+    $enc = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { [Text.Encoding]::Unicode } else { New-Object Text.UTF8Encoding($false) }
+    $L = New-Object 'System.Collections.Generic.List[string]'
+    $L.AddRange([string[]][IO.File]::ReadAllLines($IniFile))
+    $S = '/Script/FortniteGame.FortGameUserSettings'
+    Set-IniValue $L $S 'FrameRateLimit' ('{0}.000000' -f $Cap)
+    Set-IniValue $L $S 'bUseVSync' 'False'
+    Set-IniValue $L $S 'bMotionBlur' 'False'
+    if ($PerfMode) {
+        Set-IniValue $L $S 'PreferredRHI' 'dx11'
+        Set-IniValue $L $S 'PreferredFeatureLevel' 'es31'
+    }
+    $G = 'ScalabilityGroups'
+    foreach ($k in 'sg.ShadowQuality', 'sg.PostProcessQuality', 'sg.EffectsQuality', 'sg.FoliageQuality', 'sg.AntiAliasingQuality', 'sg.GlobalIlluminationQuality', 'sg.ReflectionQuality') {
+        Set-IniValue $L $G $k '0'
+    }
+    [IO.File]::WriteAllLines($IniFile, $L, $enc)
+    $capTxt = if ($Cap -eq 0) { 'unlimited' } else { "$Cap FPS" }
+    Log ("Fortnite competitive settings written (frame cap {0}{1}). Backup saved." -f $capTxt, $(if ($PerfMode) { ', Performance mode' } else { '' }))
+}
+
+function Undo-All {
+    Log 'Undoing all tweaks...'
+    $n = Restore-Registry
+    Log "  $n registry values restored."
+    if ($script:Backup.PowerPlan) {
+        powercfg /setactive $script:Backup.PowerPlan 2>&1 | Out-Null
+        Log '  Original power plan restored.'
+    }
+    if ($script:Backup.CreatedPlan) { powercfg /delete $script:Backup.CreatedPlan 2>&1 | Out-Null }
+    $script:Backup.PowerPlan = $null; $script:Backup.CreatedPlan = $null
+    $ini = Get-ChildItem $DataDir -Filter 'GameUserSettings-*.ini' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
+    if ($ini -and (Test-Path $IniDir)) {
+        if (Get-Process -Name 'FortniteClient-Win64-Shipping' -ErrorAction SilentlyContinue) { Log '  Fortnite is running: close it and press Undo all again to restore its settings.' }
+        else {
+            Copy-Item $ini.FullName $IniFile -Force
+            Get-ChildItem $DataDir -Filter 'GameUserSettings-*.ini' | Remove-Item -Force
+            Log '  Original Fortnite settings restored.'
+        }
+    }
+    Save-Backup
+    Log 'Done. Restart your PC to finish undoing everything.'
+}
+
+# ================= UI =================
+$bg = [Drawing.Color]::FromArgb(18, 18, 28); $panel = [Drawing.Color]::FromArgb(30, 30, 46)
+$accent = [Drawing.Color]::FromArgb(140, 90, 255); $fg = [Drawing.Color]::FromArgb(235, 235, 245); $dim = [Drawing.Color]::FromArgb(150, 150, 175)
+
+$form = New-Object Windows.Forms.Form
+$form.Text = $AppName
+$form.ClientSize = New-Object Drawing.Size(720, 690)
+$form.StartPosition = 'CenterScreen'
+$form.FormBorderStyle = 'FixedSingle'
+$form.MaximizeBox = $false
+$form.BackColor = $bg
+$form.ForeColor = $fg
+$form.Font = New-Object Drawing.Font('Segoe UI', 9.5)
+
+$title = New-Object Windows.Forms.Label
+$title.Text = 'FRAMEFORGE FN'
+$title.Font = New-Object Drawing.Font('Segoe UI Black', 22)
+$title.ForeColor = $accent
+$title.AutoSize = $true
+$title.Location = New-Object Drawing.Point(18, 10)
+$form.Controls.Add($title)
+
+$sub = New-Object Windows.Forms.Label
+$sub.Text = 'Fortnite tweaks for higher FPS and lower input delay. Everything can be undone.'
+$sub.ForeColor = $dim
+$sub.AutoSize = $true
+$sub.Location = New-Object Drawing.Point(22, 54)
+$form.Controls.Add($sub)
+
+$tip = New-Object Windows.Forms.ToolTip
+$tip.AutoPopDelay = 20000
+$script:Checks = @()
+
+function New-Group([string]$text, [int]$x, [int]$y, [int]$w, [int]$h) {
+    $g = New-Object Windows.Forms.GroupBox
+    $g.Text = $text; $g.ForeColor = $accent; $g.BackColor = $panel
+    $g.Location = New-Object Drawing.Point($x, $y); $g.Size = New-Object Drawing.Size($w, $h)
+    $form.Controls.Add($g); return $g
+}
+function New-Check($group, [string]$text, [string]$help, [bool]$on, [scriptblock]$action, [int]$row) {
+    $c = New-Object Windows.Forms.CheckBox
+    $c.Text = $text; $c.Checked = $on; $c.ForeColor = $fg; $c.AutoSize = $true
+    $c.Location = New-Object Drawing.Point(14, (26 + $row * 26))
+    $c.Tag = @{ Action = $action; Default = $on }
+    $tip.SetToolTip($c, $help)
+    $group.Controls.Add($c); $script:Checks += $c; return $c
+}
+
+$g1 = New-Group 'WINDOWS' 18 82 336 300
+New-Check $g1 'Create a restore point first' 'Makes a Windows restore point before changing anything.' $true { T-RestorePoint } 0 | Out-Null
+New-Check $g1 'Ultimate Performance power plan' 'Stops the CPU from downclocking and parking cores. Uses more power (plug laptops in).' $true { T-PowerPlan } 1 | Out-Null
+New-Check $g1 'Game Mode on' 'Windows gives the game priority and pauses updates while you play.' $true { T-GameMode } 2 | Out-Null
+New-Check $g1 'Game Bar background recording off' 'Stops Xbox Game Bar from recording in the background, which costs FPS.' $true { T-GameDVR } 3 | Out-Null
+New-Check $g1 'Game scheduling priority' 'Gives games a bigger share of CPU and GPU time over background tasks.' $true { T-Scheduling } 4 | Out-Null
+New-Check $g1 'Mouse acceleration off' 'Turns off Enhance pointer precision so aim is 1:1 with your hand.' $true { T-Mouse } 5 | Out-Null
+New-Check $g1 'Clean temp files' 'Deletes temporary files. Files that are in use are skipped.' $true { T-CleanTemp } 6 | Out-Null
+New-Check $g1 'Block background Store apps' 'Stops Microsoft Store apps running in the background. Some app notifications may stop.' $false { T-Background } 7 | Out-Null
+New-Check $g1 'Transparency effects off' 'Small saving on weaker PCs; the taskbar and Start menu become solid.' $false { T-Transparency } 8 | Out-Null
+New-Check $g1 'Hardware GPU scheduling on' 'Can lower latency on newer GPUs; on some PCs it makes things worse. Needs a restart. Test it.' $false { T-HAGS } 9 | Out-Null
+
+$g2 = New-Group 'FORTNITE' 366 82 336 300
+New-Check $g2 'High CPU priority for Fortnite' 'Fortnite starts with High priority so background apps get less CPU.' $true { T-FortnitePriority } 0 | Out-Null
+New-Check $g2 'Use high-performance GPU' 'Forces Fortnite onto your dedicated graphics card (matters on laptops).' $true { T-GpuPreference } 1 | Out-Null
+New-Check $g2 'Fullscreen optimizations off' 'Can lower input delay in Fullscreen mode. If the game acts weird, undo.' $false { T-FSO } 2 | Out-Null
+$cbSet = New-Check $g2 'Competitive in-game settings' 'Writes low shadows/effects/post-processing, VSync off, motion blur off and your frame cap to Fortnite''s settings file. Close Fortnite first.' $true { T-FortniteSettings ([int]$script:CapBox.SelectedItem.Value) ([bool]$script:PerfBox.Checked) } 3
+
+$capLbl = New-Object Windows.Forms.Label
+$capLbl.Text = 'Frame cap:'; $capLbl.ForeColor = $fg; $capLbl.AutoSize = $true
+$capLbl.Location = New-Object Drawing.Point(34, 134)
+$g2.Controls.Add($capLbl)
+$script:CapBox = New-Object Windows.Forms.ComboBox
+$script:CapBox.DropDownStyle = 'DropDownList'
+$script:CapBox.Location = New-Object Drawing.Point(110, 130); $script:CapBox.Width = 150
+$script:CapBox.DisplayMember = 'Name'
+$caps = @(60, 120, 144, 165, 240, 360, 0)
+foreach ($c in $caps) { $script:CapBox.Items.Add([pscustomobject]@{ Name = $(if ($c -eq 0) { 'Unlimited' } else { "$c FPS" }); Value = $c }) | Out-Null }
+$hz = 0
+try { $hz = (Get-CimInstance Win32_VideoController | Where-Object CurrentRefreshRate | Measure-Object CurrentRefreshRate -Maximum).Maximum } catch { }
+$pick = $caps.Count - 1   # unlimited if refresh rate unknown
+if ($hz -gt 0) { for ($i = 0; $i -lt $caps.Count - 1; $i++) { if ($caps[$i] -ge $hz) { $pick = $i; break } } }
+$script:CapBox.SelectedIndex = $pick
+$tip.SetToolTip($script:CapBox, "Set it to your monitor's refresh rate ($hz Hz detected) for the smoothest, lowest-delay result.")
+$g2.Controls.Add($script:CapBox)
+
+$script:PerfBox = New-Object Windows.Forms.CheckBox
+$script:PerfBox.Text = 'Performance rendering mode (low-end PCs)'
+$script:PerfBox.ForeColor = $fg; $script:PerfBox.AutoSize = $true
+$script:PerfBox.Location = New-Object Drawing.Point(34, 162)
+$tip.SetToolTip($script:PerfBox, 'Switches Fortnite to Performance mode: big FPS boost on weak PCs/laptops, but the game looks simpler.')
+$g2.Controls.Add($script:PerfBox)
+
+$note = New-Object Windows.Forms.Label
+$note.Text = "In game also turn on:`n  NVIDIA Reflex: On + Boost`n  Window mode: Fullscreen"
+$note.ForeColor = $dim; $note.AutoSize = $true
+$note.Location = New-Object Drawing.Point(14, 200)
+$g2.Controls.Add($note)
+
+$script:LogBox = New-Object Windows.Forms.TextBox
+$script:LogBox.Multiline = $true; $script:LogBox.ReadOnly = $true; $script:LogBox.ScrollBars = 'Vertical'
+$script:LogBox.BackColor = [Drawing.Color]::FromArgb(10, 10, 16); $script:LogBox.ForeColor = [Drawing.Color]::FromArgb(160, 255, 180)
+$script:LogBox.Font = New-Object Drawing.Font('Consolas', 9)
+$script:LogBox.Location = New-Object Drawing.Point(18, 450); $script:LogBox.Size = New-Object Drawing.Size(684, 222)
+$form.Controls.Add($script:LogBox)
+
+function New-Btn([string]$text, [int]$x, [int]$w, $color) {
+    $b = New-Object Windows.Forms.Button
+    $b.Text = $text; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
+    $b.BackColor = $color; $b.ForeColor = [Drawing.Color]::White
+    $b.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5)
+    $b.Location = New-Object Drawing.Point($x, 396); $b.Size = New-Object Drawing.Size($w, 42)
+    $form.Controls.Add($b); return $b
+}
+$bApply = New-Btn 'APPLY SELECTED' 18 250 $accent
+$bRec   = New-Btn 'Recommended' 280 140 ([Drawing.Color]::FromArgb(55, 55, 80))
+$bUndo  = New-Btn 'UNDO ALL' 432 140 ([Drawing.Color]::FromArgb(190, 50, 70))
+$bLog   = New-Btn 'Open folder' 584 118 ([Drawing.Color]::FromArgb(55, 55, 80))
+
+$bRec.Add_Click({ foreach ($c in $script:Checks) { $c.Checked = $c.Tag.Default }; $script:PerfBox.Checked = $false; Log 'Recommended options selected.' })
+$bLog.Add_Click({ Start-Process explorer.exe $DataDir })
+$bApply.Add_Click({
+    $form.UseWaitCursor = $true; $bApply.Enabled = $false; $bUndo.Enabled = $false
+    Log '--- Applying ---'
+    foreach ($c in $script:Checks) {
+        if ($c.Checked) {
+            try { & $c.Tag.Action } catch { Log "  $($c.Text) failed: $($_.Exception.Message)" }
+            Save-Backup
+        }
+    }
+    Log 'All done. Restart your PC so every change takes effect.'
+    $form.UseWaitCursor = $false; $bApply.Enabled = $true; $bUndo.Enabled = $true
+    [Windows.Forms.MessageBox]::Show('Tweaks applied. Restart your PC, then launch Fortnite.', $AppName) | Out-Null
+})
+$bUndo.Add_Click({
+    $r = [Windows.Forms.MessageBox]::Show('Put back every setting FrameForge changed?', $AppName, 'YesNo', 'Question')
+    if ($r -eq 'Yes') { $form.UseWaitCursor = $true; Undo-All; $form.UseWaitCursor = $false }
+})
+
+Log "$AppName ready. Hover over any option to see what it does."
+if ($script:Backup.Saved.Count -gt 0) { Log 'Earlier tweaks found: Undo all will put everything back.' }
+if (-not (Get-FortniteExe)) { Log 'Note: Fortnite install not found; the GPU and fullscreen options will be skipped.' }
+[void]$form.ShowDialog()

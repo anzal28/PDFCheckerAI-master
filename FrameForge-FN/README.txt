@@ -1,0 +1,49 @@
+FRAMEFORGE FN - Fortnite tweaks for higher FPS and lower input delay
+====================================================================
+
+HOW TO USE
+1. Unzip the folder anywhere (for example your Desktop).
+2. Double-click "Start FrameForge.bat" and press Yes when Windows asks for admin.
+   If a blue "Windows protected your PC" box appears: More info -> Run anyway.
+   (It shows for any new download that isn't signed.)
+3. Hover over an option to see what it does. The recommended ones are already ticked.
+4. Close Fortnite, pick your frame cap, press APPLY SELECTED.
+5. Restart your PC.
+
+TO UNDO EVERYTHING
+Open it again and press UNDO ALL, then restart. It puts back every setting it
+changed, your old power plan and your old Fortnite settings file.
+A Windows restore point is also made the first time you apply (if System Restore is on).
+
+WHAT IT CHANGES
+Windows
+- Ultimate Performance power plan (CPU stays at full speed; plug laptops in)
+- Game Mode on
+- Xbox Game Bar background recording off
+- Games get higher CPU/GPU scheduling priority
+- Mouse acceleration off (1:1 aim)
+- Cleans temp files
+- Optional: block background Store apps, transparency off, hardware GPU scheduling
+Fortnite
+- Fortnite starts with High CPU priority
+- Fortnite uses your dedicated graphics card
+- Optional: fullscreen optimizations off
+- Competitive settings file: your frame cap, VSync off, motion blur off,
+  low shadows / effects / post-processing / foliage / anti-aliasing
+- Optional: Performance rendering mode (best for low-end PCs and laptops)
+
+IS IT SAFE FOR MY ACCOUNT?
+It only changes Windows settings and Fortnite's own settings file (the same file
+the in-game settings menu writes). It does not touch game files, inject anything
+or go near anti-cheat.
+
+WHAT TO EXPECT
+Gains depend on your PC. Most of the FPS comes from the in-game settings and the
+power plan; the rest mainly makes frame times smoother and cuts background stutter.
+For the lowest delay also do this in Fortnite:
+- NVIDIA Reflex Low Latency: On + Boost
+- Window Mode: Fullscreen
+- Frame cap = your monitor's refresh rate
+And keep your graphics driver up to date.
+
+Log and backups are saved in C:\ProgramData\FrameForgeFN
