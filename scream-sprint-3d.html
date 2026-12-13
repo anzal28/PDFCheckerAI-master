@@ -28,6 +28,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #pop small{display:block;font-size:.5em;color:#fff;margin-top:.2em}
 #big{left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:clamp(34px,9vh,96px);display:none;white-space:nowrap}
 #flash{inset:0;background:#fff;opacity:0;transition:opacity .2s}
+#danger{inset:0;opacity:0;background:radial-gradient(ellipse at center,rgba(255,0,0,0) 45%,rgba(255,0,0,.75) 100%)}
+#barX{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;left:0;border-radius:50%;background:#e0202a;outline:3px solid #0b1530;display:flex;align-items:center;justify-content:center;font-size:15px}
 #legend{right:14px;top:14px;background:rgba(16,18,34,.78);border:2px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;font-size:clamp(11px,1.7vh,15px);min-width:200px}
 #legend h4{margin:0 0 6px;font-size:1em;color:#ffd76a;letter-spacing:1px}
 .lg{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid rgba(255,255,255,.08)}
@@ -52,16 +54,16 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <div id="status" class="hud disconnected">● TikFinity offline</div>
 <div id="wins" class="hud ol">0/5 WINS</div>
-<div id="top" class="hud"><div id="tag" class="ol">SCREAM LOUDER<br>SPRINT FASTER</div><div id="lvl" class="ol">LEVEL 1 / 50</div><div id="bar"><div id="barF"></div><div id="barM">🏃</div><div id="barE">🏁</div></div></div>
-<div id="mic" class="hud"><div id="micI">🎤</div><div id="micB"><div id="micF"></div><div id="micT"></div></div></div>
+<div id="top" class="hud"><div id="tag" class="ol">RUN! DON'T LET<br>IT CATCH YOU</div><div id="lvl" class="ol">LEVEL 1 / 50</div><div id="bar"><div id="barF"></div><div id="barX">👹</div><div id="barM">🏃</div><div id="barE">🏁</div></div></div>
+<div id="mic" class="hud" style="display:none"><div id="micI">🎤</div><div id="micB"><div id="micF"></div><div id="micT"></div></div></div>
 <div id="pop" class="hud ol"></div><div id="big" class="hud ol"></div>
 <div id="wheel" class="hud"><div id="wheelP">▼</div><canvas id="wheelC" width="600" height="600"></canvas></div>
 <div id="legend" class="hud"><h4>🎁 GIFTS</h4><div id="legendRows"></div></div>
 <div id="toasts" class="hud"></div>
-<div id="hint" class="hud">Shout into your mic to run · hold SPACE = fake shout · M mute · click Test for gifts</div>
+<div id="hint" class="hud">W / ↑ run · A D / ← → dodge · run into YELL gates to smash them · M mute</div>
 <details id="test"><summary>🧪 TEST / SETTINGS ▸</summary><div id="testBody"></div></details>
-<div id="flash" class="hud"></div>
-<div id="start"><h1 class="ol">SCREAM SPRINT</h1><p>The louder you are, the faster you run. Shout to smash through the gates. Beat 50 levels to score a win.<br>Click start and allow the microphone. Wear headphones so game sounds don't trigger the mic.</p><button id="go">▶ START</button><p id="micMsg"></p></div>
+<div id="danger" class="hud"></div><div id="flash" class="hud"></div>
+<div id="start"><h1 class="ol">SCREAM SPRINT</h1><p>Hold W to run and use A / D to dodge. A monster is chasing you: hit things and it catches up. Smash through the gates and beat 50 levels to score a win.</p><button id="go">▶ START</button><p id="micMsg"></p></div>
 <script>/**
  * @license
  * Copyright 2010-2021 Three.js Authors
@@ -105,7 +107,7 @@ const T_YELL=signTex('YELL!','#fff','#e02828');
 /* ---------- world ---------- */
 const CW=9,CHH=5.2;            // corridor width / height
 let level=1,wins=0,levelLen=120,z=0,x=0,speed=0,runPh=0,yaw=0,bob=0,started=false,state='run',stateT=0,time=0;
-let world=null,rows=[],gates=[],flying=[],parts=[];
+let world=null,rows=[],gates=[],flying=[],parts=[],obs=[],md=16,stun=0,vx=0,roarT=0,growlT=0,beatT=0;
 const geoBox=new THREE.BoxGeometry(1,1,1);
 function M(col,o){return new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.75,metalness:.05},o||{}))}
 const matCrate=new THREE.MeshStandardMaterial({map:T_CRATE,roughness:.8}),matBarrel=M(0x2f7de0,{roughness:.45,metalness:.3}),matCone=M(0xff7a1a),matWhite=M(0xf2f2f2),matDark=M(0x1a1d2a),matShut=new THREE.MeshStandardMaterial({map:T_SHUT,roughness:.4,metalness:.6}),matHaz=new THREE.MeshStandardMaterial({map:T_HAZ});
@@ -115,13 +117,13 @@ function obBarrel(r){const g=new THREE.Group();const c=[0x2f7de0,0xe0392f,0x2fb8
 function obCones(r){const g=new THREE.Group();for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(.3,.8,10),matCone);c.position.set((i-1)*.75,.4,(r()-.5)*.5);g.add(c);const s=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.14,10),matWhite);s.position.set((i-1)*.75,.42,c.position.z);g.add(s)}return g}
 function obArcade(r,th){const g=new THREE.Group();const c=[0x7a2cff,0xff2c7a,0x2c9bff,0x18c29c][Math.floor(r()*4)];box(g,1.1,2.3,1.0,M(c),0,1.15,0);const scr=box(g,.86,.7,.06,new THREE.MeshBasicMaterial({color:th.n}),0,1.6,.5);scr.rotation.x=-.25;box(g,.9,.12,.5,matDark,0,1.05,.55);box(g,1.14,.3,1.04,matDark,0,2.3,0);return g}
 function obPillar(){const g=new THREE.Group();box(g,1,CHH,1,matWhite,0,CHH/2,0);box(g,1.15,.5,1.15,matHaz,0,.25,0);return g}
-const OBS=[obCrates,obBarrel,obCones,obArcade,obPillar,obCrates];
+const OBS=[obCrates,obBarrel,obCones,obArcade,obPillar,obCrates],OHW=[.85,.6,1.1,.6,.55,.85],OSOL=[1,0,0,1,1,1];
 function mkGate(){const g=new THREE.Group();const sh=new THREE.Group();box(sh,CW,CHH,.25,matShut,0,CHH/2,0);const sg=new THREE.Mesh(new THREE.PlaneGeometry(3.4,1.06),new THREE.MeshBasicMaterial({map:T_YELL}));sg.position.set(0,2.2,.14);sh.add(sg);box(sh,CW,.4,.3,matHaz,0,.2,0);g.add(sh);g.userData.sh=sh;return g}
 
 function buildLevel(n){
  if(world){scene.remove(world);world.traverse(o=>{if(o.geometry&&o.geometry!==geoBox)o.geometry.dispose()})}
  for(const f of flying)scene.remove(f.m);flying.length=0;
- world=new THREE.Group();scene.add(world);rows=[];gates=[];
+ world=new THREE.Group();scene.add(world);rows=[];gates=[];obs=[];md=18;stun=0;vx=0;
  const r=rng(n*7919+31),th=TH[(n-1)%TH.length];
  levelLen=110+Math.min(n,50)*5;const L=levelLen+60;
  scene.fog.color.set(th.w).multiplyScalar(.55);scene.background.copy(scene.fog.color);headL.color.set(0xffffff).lerp(new THREE.Color(th.n),.25);
@@ -135,14 +137,14 @@ function buildLevel(n){
  world.add(lm);
  /* obstacle rows with one gap the runner threads through */
  const nG=n<3?1:n<15?2:3,gateZ=[];for(let i=1;i<=nG;i++)gateZ.push(Math.round(levelLen*i/nG));
- let gx=0;const lanes=[-3,-1,1,3];
- for(let zz=14;zz<levelLen-6;zz+=8+r()*4){
-  if(gateZ.some(g=>Math.abs(g-zz)<9))continue;
-  gx=lanes[Math.floor(r()*4)];rows.push({z:zz,x:gx});
-  const dens=.6+Math.min(n,40)/110;
-  for(const lx of lanes){if(lx===gx||r()>dens)continue;const o=OBS[Math.floor(r()*OBS.length)](r,th);o.position.set(lx+(r()-.5)*.4,0,-zz+(r()-.5)*1.5);o.rotation.y=(r()-.5)*.6;world.add(o)}
+ let gx=1;const lanes=[-3.2,-1.1,1.1,3.2];
+ for(let zz=16;zz<levelLen-6;zz+=lerp(8.5,6,Math.min(n,40)/40)+r()*3){
+  if(gateZ.some(g=>Math.abs(g-zz)<7))continue;
+  {const pi=lanes.indexOf(gx),ni=clamp(pi+Math.floor(r()*5)-2,0,3);gx=lanes[ni]}rows.push({z:zz,x:gx});
+  const dens=.72+Math.min(n,40)/160;let prevGap=gx;
+  for(const lx of lanes){if(lx===gx||r()>dens)continue;const ki=Math.floor(r()*OBS.length),o=OBS[ki](r,th);const ox=lx+(r()-.5)*.3,oz=zz+(r()-.5)*1.2;o.position.set(ox,0,-oz);o.rotation.y=(r()-.5)*.4;world.add(o);obs.push({x:ox,z:oz,hw:OHW[ki],solid:OSOL[ki],mesh:o,hit:false})}
  }
- for(const gz of gateZ){const g=mkGate();g.position.set(0,0,-gz);world.add(g);gates.push({z:gz,hp:1,open:false,mesh:g,lift:0});rows.push({z:gz,x:0})}
+ for(const gz of gateZ){const g=mkGate();g.position.set(0,0,-gz);world.add(g);gates.push({z:gz,hp:1,open:false,mesh:g,lift:0})}
  rows.sort((a,b)=>a.z-b.z);
  /* finish arch */
  const fin=new THREE.Group();box(fin,.5,CHH,.5,matHaz,-CW/2+.4,CHH/2,0);box(fin,.5,CHH,.5,matHaz,CW/2-.4,CHH/2,0);const fs=new THREE.Mesh(new THREE.PlaneGeometry(6,1.9),new THREE.MeshBasicMaterial({map:signTex(n>=MAX_LEVEL?'WIN!':'LEVEL '+(n+1),'#0b1530','#7cff6b')}));fs.position.set(0,4,0);fin.add(fs);fin.position.z=-(levelLen+4);world.add(fin);
@@ -150,6 +152,19 @@ function buildLevel(n){
  $('lvl').textContent='LEVEL '+n+' / '+MAX_LEVEL;
 }
 function pathX(zz){let a={z:-10,x:0},b=null;for(const r of rows){if(r.z>zz){b=r;break}a=r}if(!b)return a.x;const t=clamp((zz-a.z)/(b.z-a.z),0,1);return lerp(a.x,b.x,smooth(smooth(t)))}
+
+/* ---------- the monster ---------- */
+const monster=new THREE.Group();{const body=M(0x15101c,{roughness:.9}),eye=new THREE.MeshBasicMaterial({color:0xff2020}),tooth=M(0xf2ead8),mouth=new THREE.MeshBasicMaterial({color:0x5a0010});
+ const b=new THREE.Mesh(new THREE.SphereGeometry(1.25,14,12),body);b.scale.set(1,1.25,.9);b.position.y=2.0;monster.add(b);
+ const hd=new THREE.Mesh(new THREE.SphereGeometry(.95,14,12),body);hd.position.set(0,3.35,.35);monster.add(hd);
+ for(const sx of[-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),eye);e.position.set(sx*.36,3.55,1.12);monster.add(e);
+  const h=new THREE.Mesh(new THREE.ConeGeometry(.2,.8,8),body);h.position.set(sx*.55,4.2,.2);h.rotation.z=-sx*.4;monster.add(h);
+  const a=new THREE.Group();const up=new THREE.Mesh(new THREE.CylinderGeometry(.2,.26,1.9,8),body);up.position.y=-.95;a.add(up);for(let k=0;k<3;k++){const c=new THREE.Mesh(new THREE.ConeGeometry(.07,.42,6),tooth);c.position.set((k-1)*.13,-2.05,.05);c.rotation.x=Math.PI;a.add(c)}a.position.set(sx*1.25,3.0,.3);a.rotation.x=-1.25;a.rotation.z=sx*.25;monster.add(a);(monster.userData.arms=monster.userData.arms||[]).push(a);
+  const l=new THREE.Mesh(new THREE.CylinderGeometry(.3,.22,1.3,8),body);l.position.set(sx*.55,.65,0);monster.add(l);(monster.userData.legs=monster.userData.legs||[]).push(l)}
+ const mo=new THREE.Mesh(new THREE.SphereGeometry(.52,12,8),mouth);mo.scale.set(1,.62,.4);mo.position.set(0,3.02,1.0);monster.add(mo);
+ for(let k=0;k<7;k++){const t=new THREE.Mesh(new THREE.ConeGeometry(.06,.26,5),tooth);t.position.set((k-3)*.13,3.22-Math.abs(k-3)*.02,1.2);t.rotation.x=Math.PI;monster.add(t);const t2=t.clone();t2.position.y=2.84+Math.abs(k-3)*.02;t2.rotation.x=0;monster.add(t2)}
+ const gl=new THREE.PointLight(0xff2020,1.2,9);gl.position.set(0,3.4,1.5);monster.add(gl);scene.add(monster)}
+function updMonster(dt){const cg=state==='caught',mz=z-(cg?4.2-Math.min(stateT,.6)*1.2:md);monster.position.set(cg?x:x*.6,Math.abs(Math.sin(time*9))*.12,-mz);monster.rotation.y=Math.PI;const sw=Math.sin(time*9);monster.userData.legs[0].position.z=sw*.4;monster.userData.legs[1].position.z=-sw*.4;monster.userData.arms[0].rotation.x=-1.25+sw*.25;monster.userData.arms[1].rotation.x=-1.25-sw*.25}
 
 /* ---------- first-person hands ---------- */
 const hands=[];{const skin=M(0x2a2f45,{roughness:.6}),glove=M(0x19e3ff,{roughness:.5,emissive:0x0a4a55}),cuff=M(0xffffff);
@@ -175,8 +190,8 @@ function initAudio(){if(AC)return;AC=new (window.AudioContext||window.webkitAudi
 function beep(f,d,type,vol,f2,delay){if(!AC||muted)return;const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol||.1,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.02)}
 let nBuf=null;function noise(d,fc,vol){if(!AC||muted)return;if(!nBuf){nBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=nBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;s.buffer=nBuf;f.type='lowpass';f.frequency.value=fc;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*.5,d+.05)}
-const sfx={step:()=>noise(.06,700,.05),bang:()=>{noise(.12,1800,.22);beep(110,.12,'square',.08,60)},open:()=>{noise(.7,900,.3);beep(200,.5,'sawtooth',.06,700)},level:()=>{[523,659,784,1047].forEach((f,i)=>beep(f,.22,'triangle',.12,0,i*.09))},down:()=>{[500,400,300,200].forEach((f,i)=>beep(f,.2,'sawtooth',.08,0,i*.08))},push:()=>{noise(.6,2400,.25);beep(300,.5,'sine',.1,900)},tick:()=>beep(900,.04,'square',.05),win:()=>{[523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.4,'triangle',.14,0,i*.12))},horn:()=>{for(let i=0;i<4;i++){beep(233,.9,'sawtooth',.16,0,i);beep(311,.9,'sawtooth',.12,0,i)}}};
-async function initMic(){try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const src=AC.createMediaStreamSource(st);analyser=AC.createAnalyser();analyser.fftSize=1024;src.connect(analyser);micBuf=new Float32Array(analyser.fftSize);micOK=true;toast('🎤 Microphone connected','#7cff6b')}catch(e){micOK=false;toast('🎤 No microphone: hold SPACE to run, or allow the mic and reload','#ff7b7b')}}
+const sfx={bump:()=>{noise(.15,500,.3);beep(90,.15,'sine',.2,50)},roar:()=>{noise(1.1,420,.5);beep(95,1.0,'sawtooth',.22,48);beep(140,.9,'sawtooth',.12,60)},growl:()=>{noise(.5,220,.14);beep(62,.5,'sawtooth',.07,48)},beat:()=>{beep(58,.12,'sine',.3,40);beep(58,.12,'sine',.22,40,.16)},caught:()=>{noise(1.4,1600,.6);beep(700,1.2,'sawtooth',.2,90);beep(180,1.3,'square',.14,40)},step:()=>noise(.06,700,.05),bang:()=>{noise(.12,1800,.22);beep(110,.12,'square',.08,60)},open:()=>{noise(.7,900,.3);beep(200,.5,'sawtooth',.06,700)},level:()=>{[523,659,784,1047].forEach((f,i)=>beep(f,.22,'triangle',.12,0,i*.09))},down:()=>{[500,400,300,200].forEach((f,i)=>beep(f,.2,'sawtooth',.08,0,i*.08))},push:()=>{noise(.6,2400,.25);beep(300,.5,'sine',.1,900)},tick:()=>beep(900,.04,'square',.05),win:()=>{[523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.4,'triangle',.14,0,i*.12))},horn:()=>{for(let i=0;i<4;i++){beep(233,.9,'sawtooth',.16,0,i);beep(311,.9,'sawtooth',.12,0,i)}}};
+async function initMic(){try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const src=AC.createMediaStreamSource(st);analyser=AC.createAnalyser();analyser.fftSize=1024;src.connect(analyser);micBuf=new Float32Array(analyser.fftSize);micOK=true;$('mic').style.display='block';toast('🎤 Microphone on: shouting also makes you run','#7cff6b')}catch(e){micOK=false;toast('🎤 No microphone: allow the mic in your browser and try again','#ff7b7b')}}
 function readMic(dt){let v=0;if(micOK){analyser.getFloatTimeDomainData(micBuf);let s=0;for(let i=0;i<micBuf.length;i++)s+=micBuf[i]*micBuf[i];const rms=Math.sqrt(s/micBuf.length);
   if(rms<noiseFloor)noiseFloor=lerp(noiseFloor,rms,Math.min(1,dt*2));else noiseFloor=lerp(noiseFloor,rms,Math.min(1,dt*.02));noiseFloor=clamp(noiseFloor,.003,.08);
   v=clamp((rms-noiseFloor*1.6)*sens/.22,0,1);v=Math.pow(v,.6)}
@@ -190,14 +205,14 @@ function flash(o){$('flash').style.opacity=o;setTimeout(()=>$('flash').style.opa
 function setWins(){$('wins').textContent=wins+'/'+WINS_GOAL+' WINS'}
 
 /* ---------- game flow ---------- */
-function gotoLevel(n,quiet){level=clamp(n,1,MAX_LEVEL);buildLevel(level);state='run';stateT=0;if(!quiet)flash(.5)}
+function gotoLevel(n,quiet){level=clamp(n,1,MAX_LEVEL);buildLevel(level);state='run';stateT=0;$('big').style.display='none';if(!quiet)flash(.5)}
 function levelDone(){if(level>=MAX_LEVEL){wins++;setWins();state='win';stateT=0;sfx.win();$('big').style.display='block';$('big').innerHTML='<span style="color:#7cff6b">'+(wins>=WINS_GOAL?'ALL '+WINS_GOAL+' WINS!':'WIN '+wins+' / '+WINS_GOAL)+'</span>';burst(x,2.5,-z-4,120,[0x19e3ff,0xff4fd8,0x7cff6b,0xffe14a],9);if(wins>=WINS_GOAL)wins=0}
  else{sfx.level();gotoLevel(level+1)}}
-function changeLevel(d,who,label){const n=clamp(level+d,1,MAX_LEVEL);popup((d>0?'⬆ UP ':'⬇ DOWN ')+Math.abs(d)+' LEVEL'+(Math.abs(d)>1?'S':''),who,d>0?'#7cff6b':'#ff6b6b');if(d>0)sfx.level();else sfx.down();if(state!=='win')gotoLevel(n)}
-function doPush(who,sec){pushT=Math.max(pushT,sec||3);sfx.push();popup('💨 PUSHED!',who,'#19e3ff')}
-function doHorn(who){hornT=4;sfx.horn();popup('📢 LOUD NOISE!',who,'#ffb02e')}
+function changeLevel(d,who,label){if(state==='caught')return;const n=clamp(level+d,1,MAX_LEVEL);popup((d>0?'⬆ UP ':'⬇ DOWN ')+Math.abs(d)+' LEVEL'+(Math.abs(d)>1?'S':''),who,d>0?'#7cff6b':'#ff6b6b');if(d>0)sfx.level();else sfx.down();if(state!=='win')gotoLevel(n)}
+function doPush(who,sec){pushT=Math.max(pushT,sec||3);md=Math.min(22,md+3);sfx.push();popup('💨 PUSHED!',who,'#19e3ff')}
+function doHorn(who){md=Math.max(2.2,md-6);roarT=1.2;sfx.roar();popup('👹 MONSTER CLOSER!',who,'#ff5a5a')}
 /* lucky wheel */
-const WHEEL=[{t:'UP 3',c:'#2fb86a',f:w=>changeLevel(3,w)},{t:'DOWN 2',c:'#e0392f',f:w=>changeLevel(-2,w)},{t:'TURBO',c:'#19a8e0',f:w=>doPush(w,8)},{t:'FREEZE',c:'#7a8bb0',f:w=>{freezeT=5;popup('🧊 FROZEN 5s',w,'#bfe6ff')}},{t:'UP 1',c:'#7cc93a',f:w=>changeLevel(1,w)},{t:'DOWN 5',c:'#a01f3a',f:w=>changeLevel(-5,w)},{t:'SMASH',c:'#b04fe0',f:w=>{for(const g of gates)if(!g.open&&g.z>z){openGate(g);break}popup('💥 GATE SMASHED',w,'#d9a2ff')}},{t:'UP 5',c:'#f0b21a',f:w=>changeLevel(5,w)}];
+const WHEEL=[{t:'UP 3',c:'#2fb86a',f:w=>changeLevel(3,w)},{t:'DOWN 2',c:'#e0392f',f:w=>changeLevel(-2,w)},{t:'TURBO',c:'#19a8e0',f:w=>doPush(w,8)},{t:'FREEZE',c:'#7a8bb0',f:w=>{freezeT=2.5;popup('🧊 FROZEN!',w,'#bfe6ff')}},{t:'UP 1',c:'#7cc93a',f:w=>changeLevel(1,w)},{t:'DOWN 5',c:'#a01f3a',f:w=>changeLevel(-5,w)},{t:'SMASH',c:'#b04fe0',f:w=>{for(const g of gates)if(!g.open&&g.z>z){openGate(g);break}popup('💥 GATE SMASHED',w,'#d9a2ff')}},{t:'UP 5',c:'#f0b21a',f:w=>changeLevel(5,w)}];
 let wheelQ=[],wheelS=null;
 function drawWheel(a){const c=$('wheelC'),g=c.getContext('2d'),n=WHEEL.length,R=300;g.clearRect(0,0,600,600);g.save();g.translate(R,R);g.rotate(a);for(let i=0;i<n;i++){g.beginPath();g.moveTo(0,0);g.arc(0,0,R,i*2*Math.PI/n,(i+1)*2*Math.PI/n);g.fillStyle=WHEEL[i].c;g.fill();g.save();g.rotate((i+.5)*2*Math.PI/n);g.fillStyle='#fff';g.font='900 40px Arial Black,Arial';g.textAlign='right';g.textBaseline='middle';g.fillText(WHEEL[i].t,R-22,0);g.restore()}g.restore();g.beginPath();g.arc(R,R,34,0,7);g.fillStyle='#0b1530';g.fill()}
 function spinWheel(who){wheelQ.push(who||'')}
@@ -209,7 +224,7 @@ function openGate(g){if(g.open)return;g.open=true;sfx.open();flash(.25);burst(0,
 /* ---------- gifts ---------- */
 const GIFTS={
  livefest:{ic:'🎉',nm:'LIVE Fest',ef:'PUSH ME',cls:'',run:w=>doPush(w,3)},
- festexplorer:{ic:'📢',nm:'Fest Explorer',ef:'LOUD NOISE',cls:'',run:w=>doHorn(w)},
+ festexplorer:{ic:'👹',nm:'Fest Explorer',ef:'MONSTER CLOSER',cls:'bad',run:w=>doHorn(w)},
  hatandmustache:{ic:'🎡',nm:'Hat and Mustache',ef:'LUCKY WHEEL',cls:'misc',run:w=>{spinWheel(w);popup('🎡 LUCKY WHEEL',w,'#ffe14a')}},
  moneygun:{ic:'⬆️',nm:'Money Gun',ef:'UP 1 LEVEL',cls:'',run:w=>changeLevel(1,w)},
  djglasses:{ic:'⬇️',nm:'DJ Glasses',ef:'DOWN 5 LEVELS',cls:'bad',run:w=>changeLevel(-5,w)}
@@ -220,7 +235,7 @@ const norm=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function onGift(k,who,count){const g=GIFTS[k];if(!g)return;toast(g.ic+' '+(who||'Someone')+' sent '+g.nm,'#ffd54a');const n=clamp(count||1,1,10);for(let i=0;i<n;i++)g.run(who)}
 function onFollow(who){doPush(who,2)}
 {const tb=$('testBody');const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{initAudio();f()};tb.appendChild(b)};
- for(const k of LEG)mk(GIFTS[k].ic+' '+GIFTS[k].ef,()=>onGift(k,'TestViewer'));mk('➕ Follow',()=>onFollow('TestViewer'));mk('⏭ Finish level',()=>{z=levelLen-2});mk('🏆 Level 50',()=>gotoLevel(50));mk('↺ Level 1',()=>gotoLevel(1));
+ for(const k of LEG)mk(GIFTS[k].ic+' '+GIFTS[k].ef,()=>onGift(k,'TestViewer'));mk('➕ Follow',()=>onFollow('TestViewer'));mk('⏭ Finish level',()=>{z=levelLen-2});mk('🏆 Level 50',()=>gotoLevel(50));mk('↺ Level 1',()=>gotoLevel(1));mk('🎤 Use mic too',()=>{if(!micOK)initMic()});
  const l=document.createElement('label');l.innerHTML='Mic sensitivity <input id="sens" type="range" min="0.3" max="4" step="0.1">';tb.appendChild(l);$('sens').value=sens;$('sens').oninput=e=>{sens=+e.target.value;localStorage.setItem('ss_sens',sens)}}
 let ws=null;function connect(){const st=$('status');st.className='hud connecting';st.textContent='● TikFinity: connecting…';try{ws=new WebSocket(WS_URL)}catch(e){setTimeout(connect,4000);return}
  ws.onopen=()=>{st.className='hud connected';st.textContent='● TikFinity connected'};ws.onclose=()=>{st.className='hud disconnected';st.textContent='● TikFinity offline';setTimeout(connect,4000)};ws.onerror=()=>{};
@@ -235,32 +250,47 @@ let stepAcc=0,punch=0,shake=0;
 function update(dt){time+=dt;readMic(dt);updWheel(dt);
  fakeT=Math.max(0,fakeT-dt);pushT=Math.max(0,pushT-dt);hornT=Math.max(0,hornT-dt);freezeT=Math.max(0,freezeT-dt);
  let target=0;punch=0;
+ const gas=keys.KeyW||keys.ArrowUp||keys.Space,steer=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
+ stun=Math.max(0,stun-dt);roarT=Math.max(0,roarT-dt);
  if(state==='run'){
-  const maxV=9+level*.12;target=loud>.06?maxV*(.25+.75*loud):0;if(pushT>0)target=Math.max(target,maxV*1.5);if(freezeT>0)target=0;
+  const maxV=9.5+level*.1,drive=Math.max(gas?1:0,loud>.06?(.25+.75*loud):0);
+  target=maxV*drive;if(pushT>0)target=maxV*1.5;if(freezeT>0||stun>0)target=0;
   /* gate in the way? */
   let block=null;for(const g of gates)if(!g.open&&g.z>z-1&&g.z-z<3.2){block=g;break}
   if(block){const d=block.z-z;if(d<1.7){target=0;speed=Math.min(speed,2);z=Math.min(z,block.z-1.55);
-    const pw=Math.max(loud,pushT>0?.8:0);if(pw>.55&&freezeT<=0){punch=1;block.hp-=dt*(pw-.3)*(.9-Math.min(level,40)*.008);shake=Math.max(shake,.25);if(Math.floor(time*13)!==Math.floor((time-dt)*13)){sfx.bang();burst((Math.random()-.5)*2,1.6+Math.random(),-block.z+.4,6,0xffe14a,4)}if(block.hp<=0)openGate(block)}}}
-  speed+=(target-speed)*Math.min(1,dt*(target>speed?3.2:4.5));
-  z+=speed*dt;if(z>=levelLen){levelDone()}
- }else if(state==='win'){stateT+=dt;speed*=Math.exp(-dt*3);if(Math.random()<dt*14)burst(x+(Math.random()-.5)*6,3+Math.random()*2,-z-3-Math.random()*5,10,[0x19e3ff,0xff4fd8,0x7cff6b,0xffe14a],6);if(stateT>6){$('big').style.display='none';setWins();gotoLevel(1)}}
+    const pw=Math.max(drive,pushT>0?1:0);if(pw>.5&&freezeT<=0){punch=1;block.hp-=dt/(1.0+Math.min(level,50)*.006);shake=Math.max(shake,.25);if(Math.floor(time*13)!==Math.floor((time-dt)*13)){sfx.bang();burst((Math.random()-.5)*2,1.6+Math.random(),-block.z+.4,6,0xffe14a,4)}if(block.hp<=0)openGate(block)}}}
+  speed+=(target-speed)*Math.min(1,dt*(target>speed?3.2:5));
+  vx+=(steer*(5.5+speed*.25)-vx)*Math.min(1,dt*12);x=clamp(x+vx*dt,-(CW/2-.55),CW/2-.55);
+  z+=speed*dt;
+  /* obstacles */
+  for(const o of obs){if(o.hit)continue;const dz=o.z-z;if(dz<-1.2||dz>1.4)continue;const dx=x-o.x,px=o.hw+.38-Math.abs(dx),pz=.95-Math.abs(dz);if(px<=0||pz<=0)continue;
+   if(!o.solid){o.hit=true;speed*=.55;sfx.bump();shake=Math.max(shake,.3);world.remove(o.mesh);scene.add(o.mesh);flying.push({m:o.mesh,v:new THREE.Vector3((dx>0?-1:1)*(2+Math.random()*3),5+Math.random()*3,-speed-6),t:0});continue}
+   if(px<pz*.8){x+=(dx>=0?1:-1)*px;vx=0}else{if(speed>3){sfx.bump();shake=Math.max(shake,.5);stun=.35;burst(x,1.4,-z-1,10,0xffffff,4)}z=o.z-.95*(dz>=0?1:-1);speed=0}}
+  /* the monster */
+  const mV=(z<4&&stateT<5)?0:maxV*(.5+Math.min(level,50)*.004);stateT+=dt;md+=(speed-mV)*dt;md=Math.min(md,22);
+  beatT-=dt;if(md<12&&beatT<=0){beatT=lerp(.35,1.0,clamp(md/12,0,1));sfx.beat()}growlT-=dt;if(md<6&&growlT<=0){growlT=1.2;sfx.growl()}
+  if(md<=1.3&&pushT<=0){state='caught';stateT=0;sfx.caught();flash(.6);$('big').style.display='block';$('big').innerHTML='<span style="color:#ff3b3b">CAUGHT!</span>'}
+  if(z>=levelLen){levelDone()}
+ }else if(state==='caught'){stateT+=dt;speed=0;md=Math.max(1.5,md-dt*2);shake=.6;if(stateT>2.2){$('big').style.display='none';gotoLevel(level)}
+ }else if(state==='win'){stateT+=dt;md=22;speed*=Math.exp(-dt*3);if(Math.random()<dt*14)burst(x+(Math.random()-.5)*6,3+Math.random()*2,-z-3-Math.random()*5,10,[0x19e3ff,0xff4fd8,0x7cff6b,0xffe14a],6);if(stateT>6){$('big').style.display='none';setWins();gotoLevel(1)}}
+ updMonster(dt);
  for(const g of gates)if(g.open&&g.lift<1){g.lift=Math.min(1,g.lift+dt*2.2);g.mesh.userData.sh.position.y=g.lift*CHH*1.02}
  /* camera along the weaving path */
- const tx=pathX(z+2.5);x+=(tx-x)*Math.min(1,dt*(1.5+speed*.35));const ahead=pathX(z+7);yaw+=(clamp(-(ahead-x)*.11,-.5,.5)-yaw)*Math.min(1,dt*4);
+ const look=state==='caught'?Math.PI*smooth(clamp(stateT/.35,0,1)):0;yaw+=(clamp(-vx*.035,-.3,.3)-yaw)*Math.min(1,dt*6);
  runPh+=speed*dt*1.35;stepAcc+=speed*dt;if(stepAcc>2.3){stepAcc=0;sfx.step()}
  bob=Math.sin(runPh*2)*.06*clamp(speed/8,0,1);shake=Math.max(0,shake-dt*2);
- cam.position.set(x+(Math.random()-.5)*shake*.12,1.72+bob+(Math.random()-.5)*shake*.12,-z);cam.rotation.set(-.1+Math.cos(runPh*2)*.01*clamp(speed/8,0,1),yaw,Math.sin(runPh)*.022*clamp(speed/8,0,1),'YXZ');
+ cam.position.set(x+(Math.random()-.5)*shake*.12,1.72+bob+(Math.random()-.5)*shake*.12,-z);cam.rotation.set((look?.4:-.1)+Math.cos(runPh*2)*.01*clamp(speed/8,0,1),yaw+look,Math.sin(runPh)*.022*clamp(speed/8,0,1)-vx*.012,'YXZ');for(const h of hands)h.visible=!look;
  const tf=(innerWidth<innerHeight?92:74)+clamp(speed-9,0,10)*1.6;if(Math.abs(cam.fov-tf)>.05){cam.fov+=(tf-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
  updHands(dt,punch);updParts(dt);
  for(let i=flying.length-1;i>=0;i--){const f=flying[i];f.t+=dt;f.v.y-=18*dt;f.m.position.addScaledVector(f.v,dt);f.m.rotation.x+=dt*5;if(f.t>2){scene.remove(f.m);flying.splice(i,1)}}
  /* HUD */
- const pr=clamp(z/levelLen,0,1);$('barF').style.width=(pr*100)+'%';$('barM').style.left=(pr*100)+'%';$('micF').style.height=(loud*100)+'%';$('barM').style.background=freezeT>0?'#bfe6ff':pushT>0?'#ffe14a':'#19e3ff';
+ const pr=clamp(z/levelLen,0,1);$('barF').style.width=(pr*100)+'%';$('barM').style.left=(pr*100)+'%';$('micF').style.height=(loud*100)+'%';$('barM').style.background=freezeT>0?'#bfe6ff':pushT>0?'#ffe14a':'#19e3ff';$('barX').style.left=(clamp((z-md)/levelLen,0,1)*100)+'%';$('danger').style.opacity=state==='caught'?1:clamp(1-md/9,0,1)*(.75+.25*Math.sin(time*10));
 }
 let lastT=performance.now(),lastRaf=0;
 function frame(now){if(now<=lastT)return;const dt=Math.min(.05,(now-lastT)/1000);lastT=now;if(started)update(dt);else{time+=dt;cam.position.set(0,1.72,0);cam.rotation.set(-.1,Math.sin(time*.4)*.15,0,'YXZ');updHands(dt,0)}renderer.render(scene,cam)}
 function loop(now){requestAnimationFrame(loop);lastRaf=now;frame(now)}
 buildLevel(1);setWins();requestAnimationFrame(loop);
 {const bg=()=>{const n=performance.now();if(n-lastRaf>90&&n-lastT>14)frame(n)};try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));w.onmessage=bg}catch(e){setInterval(bg,16)}}
-$('go').onclick=async()=>{initAudio();if(AC.state==='suspended')AC.resume();$('go').disabled=true;$('micMsg').textContent='Waiting for microphone permission…';if(!QS.has('nomic'))await initMic();$('start').style.display='none';started=true};
-window.__g={update,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get started(){return started}};
+$('go').onclick=async()=>{initAudio();if(AC.state==='suspended')AC.resume();$('go').disabled=true;$('start').style.display='none';started=true};
+window.__g={update,get md(){return md},set md(v){md=v},get x(){return x},obs:()=>obs,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get started(){return started}};
 </script></body></html>
