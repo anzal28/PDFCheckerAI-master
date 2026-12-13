@@ -55,6 +55,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .slot b{position:absolute;left:5px;top:3px;font:700 11px system-ui;color:#cfd6ff}.slot span{font-size:clamp(22px,4vh,34px)}.slot i{position:absolute;bottom:2px;left:0;right:0;text-align:center;font:700 8px system-ui;color:#cfd6ff;letter-spacing:.5px}
 .slot.on{border-color:#ffe14a;background:rgba(255,225,74,.22);box-shadow:0 0 14px rgba(255,225,74,.6)}
 #hint{max-width:min(300px,24vw);line-height:1.5}
+#streak{left:18px;top:84px;font-size:clamp(16px,3vh,30px);color:#ffb02e;opacity:0;transition:opacity .2s}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="status" class="hud disconnected">● TikFinity offline</div>
@@ -64,12 +65,12 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="pop" class="hud ol"></div><div id="big" class="hud ol"></div>
 <div id="wheel" class="hud"><div id="wheelP">▼</div><canvas id="wheelC" width="600" height="600"></canvas></div>
 <div id="legend" class="hud"><h4>🎁 GIFTS</h4><div id="legendRows"></div></div>
-<div id="toasts" class="hud"></div>
+<div id="toasts" class="hud"></div><div id="streak" class="hud ol">🔥 x0</div>
 <div id="hotbar"><div class="slot" id="slot1"><b>1</b><span>🪞</span><i>MIRROR</i></div><div class="slot"><b>2</b></div><div class="slot"><b>3</b></div><div class="slot"><b>4</b></div><div class="slot"><b>5</b></div></div>
-<div id="hint" class="hud">W / ↑ run · A D / ← → dodge · 1 mirror (look behind you) · run into gates to smash them · M mute</div>
+<div id="hint" class="hud">W run · A D dodge · SPACE jump · CTRL / SHIFT slide · 1 mirror · F fullscreen · M mute</div>
 <details id="test"><summary>🧪 TEST / SETTINGS ▸</summary><div id="testBody"></div></details>
 <div id="danger" class="hud"></div><div id="flash" class="hud"></div>
-<div id="start"><h1 class="ol">SCREAM SPRINT</h1><p>Hold W to run and use A / D to dodge. A monster is chasing you: hit things and it catches up. Smash through the gates and beat 50 levels to score a win.</p><button id="go">▶ START</button><p id="micMsg"></p><p style="font-size:11px;opacity:.6">Models: Scary Monster by L. (Sketchfab) · Cardboard Box by Dmitriy Korotkov, CC BY 4.0 (Sketchfab) · FPS Arms by BAMEN, CC BY 4.0 (Sketchfab)</p></div>
+<div id="start"><h1 class="ol">SCREAM SPRINT</h1><p>Hold W to run, A / D to dodge, SPACE to jump, CTRL (or SHIFT) to slide, 1 for the mirror. A monster is chasing you: hit things and it catches up. Beat 50 levels to score a win.<br><b style="color:#ffd84a">Press F for fullscreen</b> so Ctrl+W cannot close the tab while you slide.</p><button id="go">▶ START</button><p id="micMsg"></p><p style="font-size:11px;opacity:.6">Models: Scary Monster by L. (Sketchfab) · Cardboard Box by Dmitriy Korotkov, CC BY 4.0 (Sketchfab) · FPS Arms by BAMEN, CC BY 4.0 (Sketchfab)</p></div>
 <script>/**
  * @license
  * Copyright 2010-2021 Three.js Authors
@@ -144,15 +145,19 @@ function obBarrel(r){const g=new THREE.Group();const c=[0x2f7de0,0xe0392f,0x2fb8
 function obCones(r){const g=new THREE.Group();for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(.3,.8,10),matCone);c.position.set((i-1)*.75,.4,(r()-.5)*.5);g.add(c);const s=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,.14,10),matWhite);s.position.set((i-1)*.75,.42,c.position.z);g.add(s)}return g}
 function obArcade(r,th){const g=new THREE.Group();const c=[0xc8242a,0xc8242a,0x2c6bd0,0x2a8a5a][Math.floor(r()*4)];box(g,1.1,2.3,1.0,M(c),0,1.15,0);const scr=box(g,.86,.7,.06,new THREE.MeshBasicMaterial({color:0xcfe8ff}),0,1.6,.5);scr.rotation.x=-.25;box(g,.9,.12,.5,matDark,0,1.05,.55);box(g,1.14,.3,1.04,matDark,0,2.3,0);return g}
 const matPil=M(0xdcc65a),matPilB=M(0xb07a26);function obPillar(){const g=new THREE.Group();box(g,1,CHH,1,matPil,0,CHH/2,0);box(g,1.12,.7,1.12,matPilB,0,.35,0);return g}
-const OBS=[obCrates,obBarrel,obCones,obArcade,obPillar,obCrates],OHW=[.85,.6,1.1,.6,.55,.85],OSOL=[1,0,0,1,1,1];
+const OBS=[obCrates,obBarrel,obCones,obArcade,obPillar,obCrates],OHW=[.85,.6,1.1,.6,.55,.85],OSOL=[1,0,0,1,1,1],OH=[0,1.5,.8,9,9,0];
+const matSlide=new THREE.MeshBasicMaterial({map:signTex('SLIDE','#0b1530','#19e3ff')}),matJump=new THREE.MeshBasicMaterial({map:signTex('JUMP','#0b1530','#7cff6b')});
+function obHurdle(){const g=new THREE.Group();box(g,CW-.3,.4,.22,matHaz,0,.62,0);box(g,CW-.3,.1,.16,matDark,0,.25,0);for(const px of[-CW/2+.3,-1.5,1.5,CW/2-.3])box(g,.14,.82,.3,matDark,px,.41,0);const sg=new THREE.Mesh(new THREE.PlaneGeometry(1.5,.47),matJump);sg.position.set(0,1.15,.02);g.add(sg);return g}
+function obBeam(){const g=new THREE.Group();box(g,CW-.1,.42,.26,matHaz,0,1.56,0);for(const px of[-3,3])box(g,.16,CHH-1.7,.16,matDark,px,(CHH+1.7)/2,0);const sg=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.6),matSlide);sg.position.set(0,2.2,.02);g.add(sg);return g}
+function obCart(r){const g=new THREE.Group();box(g,1.3,.6,.9,M([0xe0392f,0x2f7de0,0x8a3fe0][Math.floor(r()*3)],{roughness:.4,metalness:.3}),0,.62,0);box(g,1.34,.14,.94,matHaz,0,.98,0);for(const px of[-.5,.5])for(const pz of[-.34,.34]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.1,10),matDark);w.rotation.z=Math.PI/2;w.position.set(px,.16,pz);g.add(w)}return g}
 function mkGate(){const g=new THREE.Group();const sh=new THREE.Group();box(sh,CW,CHH,.25,matShut,0,CHH/2,0);const sg=new THREE.Mesh(new THREE.PlaneGeometry(3.4,1.06),new THREE.MeshBasicMaterial({map:T_YELL}));sg.position.set(0,2.2,.14);sh.add(sg);box(sh,CW,.4,.3,matHaz,0,.2,0);g.add(sh);g.userData.sh=sh;return g}
 
 function buildLevel(n){
  if(world){scene.remove(world);world.traverse(o=>{if(o.geometry&&o.geometry!==geoBox)o.geometry.dispose()})}
  for(const f of flying)scene.remove(f.m);flying.length=0;
- world=new THREE.Group();scene.add(world);rows=[];gates=[];obs=[];md=18;stun=0;vx=0;
+ world=new THREE.Group();scene.add(world);rows=[];gates=[];obs=[];md=18;stun=0;vx=0;py=0;vy=0;sliding=false;duck=0;streak=0;
  const r=rng(n*7919+31),th=TH[(n-1)%TH.length];
- levelLen=110+Math.min(n,50)*5;const L=levelLen+60;
+ levelLen=170+Math.min(n,50)*7;const L=levelLen+60;
  scene.fog.color.set(0xa88c24);scene.background.copy(scene.fog.color);
  const wt=wallTex(th),ft=floorTex(th);ft.repeat.set(CW/3,L/3);
  const fl=new THREE.Mesh(new THREE.PlaneGeometry(CW,L),new THREE.MeshStandardMaterial({map:ft,roughness:.7,metalness:0}));fl.rotation.x=-Math.PI/2;fl.position.set(0,0,-L/2+20);world.add(fl);
@@ -165,11 +170,15 @@ function buildLevel(n){
  /* obstacle rows with one gap the runner threads through */
  const nG=n<3?1:n<15?2:3,gateZ=[];for(let i=1;i<=nG;i++)gateZ.push(Math.round(levelLen*i/nG));
  let gx=1;const lanes=[-3.2,-1.1,1.1,3.2];
- for(let zz=16;zz<levelLen-6;zz+=lerp(8.5,6,Math.min(n,40)/40)+r()*3){
+ const mv0=13+Math.min(n,50)*.12;let pz0=0;
+ for(let zz=18;zz<levelLen-6;zz+=mv0*.7+r()*3){
   if(gateZ.some(g=>Math.abs(g-zz)<7))continue;
+  /* a full-width jump / slide / rolling obstacle between the dodge rows */
+  {const mz=(pz0+zz)/2;if(pz0&&zz-pz0<mv0*.7+3.1&&r()<Math.min(.85,.5+n/90)&&!gateZ.some(g=>Math.abs(g-mz)<6)){const t=r(),o=t<.4?obHurdle():t<.76?obBeam():obCart(r);o.position.set(0,0,-mz);world.add(o);
+    if(t<.4)obs.push({x:0,z:mz,hw:CW,solid:0,h:.85,lo:0,mesh:o,hit:false,full:1,k:'jump'});else if(t<.76)obs.push({x:0,z:mz,hw:CW,solid:0,h:9,lo:1.3,mesh:o,hit:false,full:1,k:'slide'});else obs.push({x:0,z:mz,hw:.75,solid:0,h:1.1,lo:0,mesh:o,hit:false,k:'cart',mv:{a:2.9,s:1.6+r()*1.2+n*.02,p:r()*6.28}})}pz0=zz}
   {const pi=lanes.indexOf(gx),sh=n>25?Math.floor(r()*3)-1:Math.floor(r()*5)-2,ni=clamp(pi+sh,0,3);gx=lanes[ni]}rows.push({z:zz,x:gx});
   const dens=.72+Math.min(n,40)/160;let prevGap=gx;
-  for(const lx of lanes){if(lx===gx||r()>dens)continue;const ki=Math.floor(r()*OBS.length),o=OBS[ki](r,th);const ox=lx+(r()-.5)*.3,oz=zz+(r()-.5)*1.2;o.position.set(ox,0,-oz);o.rotation.y=(r()-.5)*.4;world.add(o);obs.push({x:ox,z:oz,hw:OHW[ki],solid:OSOL[ki],mesh:o,hit:false})}
+  for(const lx of lanes){if(lx===gx||r()>dens)continue;const ki=Math.floor(r()*OBS.length),o=OBS[ki](r,th);const ox=lx+(r()-.5)*.3,oz=zz+(r()-.5)*1.2;o.position.set(ox,0,-oz);o.rotation.y=(r()-.5)*.4;world.add(o);obs.push({x:ox,z:oz,hw:OHW[ki],solid:OSOL[ki],h:OH[ki]||(o.children.length>1?9:.9),lo:0,mesh:o,hit:false})}
  }
  for(const gz of gateZ){const g=mkGate();g.position.set(0,0,-gz);world.add(g);gates.push({z:gz,hp:1,open:false,mesh:g,lift:0})}
  rows.sort((a,b)=>a.z-b.z);
@@ -213,9 +222,10 @@ let mirrorOn=false,mirK=0;const _qf=new THREE.Quaternion(),_ev=new THREE.Euler()
 function setMirror(on){mirrorOn=on;const s=$('slot1');if(s)s.classList.toggle('on',on)}
 function renderMirror(){if(mirK<.3)return;rearCam.position.copy(cam.position);rearCam.rotation.set(.04,Math.PI+cam.rotation.y*.5,0,'YXZ');for(const m of ARM.meshes)m.visible=false;mirror.visible=false;
  renderer.setRenderTarget(mirRT);renderer.render(scene,rearCam);renderer.setRenderTarget(null);for(const m of ARM.meshes)m.visible=true;mirror.visible=true}
-function updHands(dt,punch){const run=clamp(speed/10,0,1);mirK+=((mirrorOn?1:0)-mirK)*Math.min(1,dt*9);const show=!ARM.hide;for(const m of ARM.meshes)m.visible=show;
+function updHands(dt,punch){const run=clamp(speed/10,0,1)*(sliding?.2:1),JY=py;mirK+=((mirrorOn?1:0)-mirK)*Math.min(1,dt*9);const show=!ARM.hide;for(const m of ARM.meshes)m.visible=show;
  for(let s=0;s<2;s++){const c=ARM.ctl[s],sx=s?1:-1,ph=runPh+(s?Math.PI:0),sw=Math.sin(ph),u=c.userData;
   let px=sx*AP.sp,py=sw*.05*run,pz=(-.05+Math.cos(ph)*.07)*run,rx=AP.rx-sw*AP.sw*run,ry=-sx*AP.ry,rz=0,curl=AP.curl;
+  if(JY>0){py+=.05;rx+=.22;px=sx*(AP.sp+.05)}if(duck>.05){py-=.05*duck;rz=sx*.25*duck;pz-=.06*duck}
   if(punch>0){const p=Math.max(0,Math.sin(time*26+(s?Math.PI:0)));pz=-.02-p*.3;py=.13;px=sx*.02;rx=.12;ry=0;curl=1.2}
   if(!s&&mirK>.01){const k=mirK,m=AP.m;px=lerp(px,m.x,k);py=lerp(py,m.y+sw*.012*run,k);pz=lerp(pz,m.z,k);rx=lerp(rx,m.rx,k);ry=lerp(ry,m.ry,k);rz=lerp(rz,m.rz,k);curl=lerp(curl,m.curl,k)}
   const p=u.p||(u.p={x:px,y:py,z:pz,rx,ry,rz,c:curl}),a=Math.min(1,dt*16);p.x+=(px-p.x)*a;p.y+=(py-p.y)*a;p.z+=(pz-p.z)*Math.min(1,dt*22);p.rx+=(rx-p.rx)*a;p.ry+=(ry-p.ry)*a;p.rz+=(rz-p.rz)*a;p.c+=(curl-p.c)*a;
@@ -237,7 +247,7 @@ function initAudio(){if(AC)return;AC=new (window.AudioContext||window.webkitAudi
 function beep(f,d,type,vol,f2,delay){if(!AC||muted)return;const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol||.1,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.02)}
 let nBuf=null;function noise(d,fc,vol){if(!AC||muted)return;if(!nBuf){nBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=nBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;s.buffer=nBuf;f.type='lowpass';f.frequency.value=fc;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*.5,d+.05)}
-const sfx={bump:()=>{noise(.15,500,.3);beep(90,.15,'sine',.2,50)},roar:()=>{noise(1.1,420,.5);beep(95,1.0,'sawtooth',.22,48);beep(140,.9,'sawtooth',.12,60)},growl:()=>{noise(.5,220,.14);beep(62,.5,'sawtooth',.07,48)},beat:()=>{beep(58,.12,'sine',.3,40);beep(58,.12,'sine',.22,40,.16)},caught:()=>{noise(1.4,1600,.6);beep(700,1.2,'sawtooth',.2,90);beep(180,1.3,'square',.14,40)},step:()=>noise(.06,700,.05),bang:()=>{noise(.12,1800,.22);beep(110,.12,'square',.08,60)},open:()=>{noise(.7,900,.3);beep(200,.5,'sawtooth',.06,700)},level:()=>{[523,659,784,1047].forEach((f,i)=>beep(f,.22,'triangle',.12,0,i*.09))},down:()=>{[500,400,300,200].forEach((f,i)=>beep(f,.2,'sawtooth',.08,0,i*.08))},push:()=>{noise(.6,2400,.25);beep(300,.5,'sine',.1,900)},tick:()=>beep(900,.04,'square',.05),win:()=>{[523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.4,'triangle',.14,0,i*.12))},horn:()=>{for(let i=0;i<4;i++){beep(233,.9,'sawtooth',.16,0,i);beep(311,.9,'sawtooth',.12,0,i)}}};
+const sfx={jump:()=>beep(240,.2,'sine',.13,560),slide:()=>noise(.5,1100,.2),land:()=>{noise(.09,320,.16);beep(80,.1,'sine',.14,45)},bump:()=>{noise(.15,500,.3);beep(90,.15,'sine',.2,50)},roar:()=>{noise(1.1,420,.5);beep(95,1.0,'sawtooth',.22,48);beep(140,.9,'sawtooth',.12,60)},growl:()=>{noise(.5,220,.14);beep(62,.5,'sawtooth',.07,48)},beat:()=>{beep(58,.12,'sine',.3,40);beep(58,.12,'sine',.22,40,.16)},caught:()=>{noise(1.4,1600,.6);beep(700,1.2,'sawtooth',.2,90);beep(180,1.3,'square',.14,40)},step:()=>noise(.06,700,.05),bang:()=>{noise(.12,1800,.22);beep(110,.12,'square',.08,60)},open:()=>{noise(.7,900,.3);beep(200,.5,'sawtooth',.06,700)},level:()=>{[523,659,784,1047].forEach((f,i)=>beep(f,.22,'triangle',.12,0,i*.09))},down:()=>{[500,400,300,200].forEach((f,i)=>beep(f,.2,'sawtooth',.08,0,i*.08))},push:()=>{noise(.6,2400,.25);beep(300,.5,'sine',.1,900)},tick:()=>beep(900,.04,'square',.05),win:()=>{[523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.4,'triangle',.14,0,i*.12))},horn:()=>{for(let i=0;i<4;i++){beep(233,.9,'sawtooth',.16,0,i);beep(311,.9,'sawtooth',.12,0,i)}}};
 async function initMic(){try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const src=AC.createMediaStreamSource(st);analyser=AC.createAnalyser();analyser.fftSize=1024;src.connect(analyser);micBuf=new Float32Array(analyser.fftSize);micOK=true;$('mic').style.display='block';toast('🎤 Microphone on: shouting also makes you run','#7cff6b')}catch(e){micOK=false;toast('🎤 No microphone: allow the mic in your browser and try again','#ff7b7b')}}
 function readMic(dt){let v=0;if(micOK){analyser.getFloatTimeDomainData(micBuf);let s=0;for(let i=0;i<micBuf.length;i++)s+=micBuf[i]*micBuf[i];const rms=Math.sqrt(s/micBuf.length);
   if(rms<noiseFloor)noiseFloor=lerp(noiseFloor,rms,Math.min(1,dt*2));else noiseFloor=lerp(noiseFloor,rms,Math.min(1,dt*.02));noiseFloor=clamp(noiseFloor,.003,.08);
@@ -292,27 +302,37 @@ let ws=null;function connect(){const st=$('status');st.className='hud connecting
 connect();
 
 /* ---------- main loop ---------- */
-const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='Digit1'||e.code==='Numpad1'){if(!e.repeat)setMirror(!mirrorOn)}if(e.code==='KeyM'){muted=!muted;toast(muted?'🔇 Muted':'🔊 Sound on')}});addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
-let stepAcc=0,punch=0,shake=0;
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat)jumpBuf=.14}if(SLK.includes(e.code)&&!e.repeat)slideBuf=.14;if(e.ctrlKey&&started&&!['KeyW','KeyT','KeyN'].includes(e.code))e.preventDefault();if(e.code==='KeyF'&&!e.repeat)goFull();if(e.code==='Digit1'||e.code==='Numpad1'){if(!e.repeat)setMirror(!mirrorOn)}if(e.code==='KeyM'){muted=!muted;toast(muted?'🔇 Muted':'🔊 Sound on')}});addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+let stepAcc=0,punch=0,shake=0,py=0,vy=0,sliding=false,slideAge=0,duck=0,jumpBuf=0,slideBuf=0,landDip=0,streak=0,best=0;
+const SLK=['ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyS','ArrowDown'];
+function setStreak(v){streak=v;if(v>best)best=v;const e=$('streak');e.style.opacity=v>=3?1:0;e.textContent='🔥 x'+v+' STREAK';if(v===10||v===25||v===50||v===100){popup('x'+v+' STREAK!','no hits','#ffb02e')}}
 function update(dt){time+=dt;readMic(dt);updWheel(dt);
  fakeT=Math.max(0,fakeT-dt);pushT=Math.max(0,pushT-dt);hornT=Math.max(0,hornT-dt);freezeT=Math.max(0,freezeT-dt);
  let target=0;punch=0;
- const gas=keys.KeyW||keys.ArrowUp||keys.Space,steer=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
+ const gas=keys.KeyW||keys.ArrowUp,slideKey=SLK.some(k=>keys[k]),steer=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
  stun=Math.max(0,stun-dt);roarT=Math.max(0,roarT-dt);
  if(state==='run'){
-  const maxV=9.5+level*.1,drive=Math.max(gas?1:0,loud>.06?(.25+.75*loud):0);
+  const maxV=13+Math.min(level,50)*.12,drive=Math.max(gas?1:0,loud>.06?(.25+.75*loud):0);
   target=maxV*drive;if(pushT>0)target=maxV*1.5;if(freezeT>0||stun>0)target=0;
   /* gate in the way? */
   let block=null;for(const g of gates)if(!g.open&&g.z>z-1&&g.z-z<3.2){block=g;break}
   if(block){const d=block.z-z;if(d<1.7){target=0;speed=Math.min(speed,2);z=Math.min(z,block.z-1.55);
     const pw=Math.max(drive,pushT>0?1:0);if(pw>.5&&freezeT<=0){punch=1;block.hp-=dt/(.9+Math.min(level,50)*.004);shake=Math.max(shake,.25);if(Math.floor(time*13)!==Math.floor((time-dt)*13)){sfx.bang();burst((Math.random()-.5)*2,1.6+Math.random(),-block.z+.4,6,0xffe14a,4)}if(block.hp<=0)openGate(block)}}}
-  speed+=(target-speed)*Math.min(1,dt*(target>speed?3.2:5));
-  vx+=(steer*(5.5+speed*.25)-vx)*Math.min(1,dt*12);x=clamp(x+vx*dt,-(CW/2-.55),CW/2-.55);
+  if(sliding&&target>0)target=Math.max(target,maxV*1.1);
+  speed+=(target-speed)*Math.min(1,dt*(target>speed?4.6:(py>0?1.2:5)));
+  /* jump and slide */
+  jumpBuf-=dt;slideBuf-=dt;
+  if(py<=0&&jumpBuf>0&&stun<=0&&freezeT<=0){vy=8.2;py=.0001;jumpBuf=0;sliding=false;sfx.jump()}
+  if(slideBuf>0){if(py>0){vy=Math.min(vy,-15);slideBuf=.25}else if(!sliding&&speed>3&&stun<=0){sliding=true;slideAge=0;slideBuf=0;speed=Math.min(speed*1.08,maxV*1.3);sfx.slide()}}
+  if(sliding){slideAge+=dt;if(slideAge>(slideKey?1.15:.55)||speed<2||block&&block.z-z<1.8)sliding=false;if(Math.random()<dt*40)burst(x+(Math.random()-.5)*.8,.08,-z-.6,1,0xf4e6a0,2)}
+  if(py>0){vy-=(vy>0?(keys.Space?19:34):30)*dt;py+=vy*dt;if(py<=0){landDip=Math.min(.2,-vy*.014);py=0;vy=0;sfx.land();stepAcc=0}}
+  for(const o of obs)if(o.mv&&!o.hit){o.x=o.mv.a*Math.sin(time*o.mv.s+o.mv.p);o.mesh.position.x=o.x;o.mesh.rotation.y=Math.cos(time*o.mv.s+o.mv.p)*.15}
+  vx+=(steer*(6+speed*.3)*(sliding?.7:1)-vx)*Math.min(1,dt*13);x=clamp(x+vx*dt,-(CW/2-.55),CW/2-.55);
   z+=speed*dt;
   /* obstacles */
-  for(const o of obs){if(o.hit)continue;const dz=o.z-z;if(dz<-1.2||dz>1.4)continue;const dx=x-o.x,px=o.hw+.38-Math.abs(dx),pz=.95-Math.abs(dz);if(px<=0||pz<=0)continue;
-   if(!o.solid){o.hit=true;speed*=.55;sfx.bump();shake=Math.max(shake,.3);world.remove(o.mesh);scene.add(o.mesh);flying.push({m:o.mesh,v:new THREE.Vector3((dx>0?-1:1)*(2+Math.random()*3),5+Math.random()*3,-speed-6),t:0});continue}
-   if(px<pz*.8){x+=(dx>=0?1:-1)*px;vx=0}else{if(speed>3){sfx.bump();shake=Math.max(shake,.5);stun=.35;burst(x,1.4,-z-1,10,0xffffff,4)}z=o.z-.95*(dz>=0?1:-1);speed=0}}
+  for(const o of obs){if(o.hit)continue;const dz=o.z-z;if(dz<-1.2){if(!o.ps){o.ps=1;if(o.full||Math.abs(x-o.x)<o.hw+1.3)setStreak(streak+1)}continue}if(dz>1.4)continue;if(py>o.h-.2||(o.lo&&duck>.45&&py<=0))continue;const dx=x-o.x,px=o.hw+.38-Math.abs(dx),pz=.95-Math.abs(dz);if(px<=0||pz<=0)continue;
+   if(!o.solid){o.hit=true;setStreak(0);speed*=o.full?.45:.55;if(o.full){stun=.18;sliding=false;popup(o.k==='jump'?'TRIPPED!':'BONK!','','#ff6b6b')}sfx.bump();shake=Math.max(shake,.3);world.remove(o.mesh);scene.add(o.mesh);flying.push({m:o.mesh,v:new THREE.Vector3((dx>0?-1:1)*(2+Math.random()*3),5+Math.random()*3,-speed-6),t:0});continue}
+   if(px<pz*.8){x+=(dx>=0?1:-1)*px;vx=0}else{if(speed>3){setStreak(0);sfx.bump();shake=Math.max(shake,.5);stun=.35;burst(x,1.4,-z-1,10,0xffffff,4)}z=o.z-.95*(dz>=0?1:-1);speed=0}}
   /* the monster */
   const mV=(z<4&&stateT<5)?0:maxV*(.5+Math.min(level,50)*.004);stateT+=dt;md+=(speed-mV*(punch?.6:1))*dt;md=Math.min(md,22);
   beatT-=dt;if(md<12&&beatT<=0){beatT=lerp(.35,1.0,clamp(md/12,0,1));sfx.beat()}growlT-=dt;if(md<6&&growlT<=0){growlT=1.2;sfx.growl()}
@@ -324,10 +344,11 @@ function update(dt){time+=dt;readMic(dt);updWheel(dt);
  for(const g of gates)if(g.open&&g.lift<1){g.lift=Math.min(1,g.lift+dt*2.2);g.mesh.userData.sh.position.y=g.lift*CHH*1.02}
  /* camera along the weaving path */
  const look=state==='caught'?Math.PI*smooth(clamp(stateT/.35,0,1)):0;yaw+=(clamp(-vx*.035,-.3,.3)-yaw)*Math.min(1,dt*6);
- runPh+=speed*dt*1.35;stepAcc+=speed*dt;if(stepAcc>2.3){stepAcc=0;sfx.step()}
- bob=Math.sin(runPh*2)*.06*clamp(speed/8,0,1);shake=Math.max(0,shake-dt*2);
- cam.position.set(x+(Math.random()-.5)*shake*.12,1.72+bob+(Math.random()-.5)*shake*.12,-z);cam.rotation.set((look?.4:-.1)+Math.cos(runPh*2)*.01*clamp(speed/8,0,1),yaw+look,Math.sin(runPh)*.022*clamp(speed/8,0,1)-vx*.012,'YXZ');ARM.hide=!!look;
- const tf=(innerWidth<innerHeight?92:74)+clamp(speed-9,0,10)*1.6;if(Math.abs(cam.fov-tf)>.05){cam.fov+=(tf-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
+ runPh+=speed*dt*1.35;stepAcc+=(py>0||sliding)?0:speed*dt;if(stepAcc>2.6){stepAcc=0;sfx.step()}
+ duck+=((sliding?1:0)-duck)*Math.min(1,dt*13);landDip*=Math.exp(-dt*10);const air=py>0?1:0;
+ bob=Math.sin(runPh*2)*.06*clamp(speed/8,0,1)*(1-duck)*(1-air);shake=Math.max(0,shake-dt*2);
+ cam.position.set(x+(Math.random()-.5)*shake*.12,1.72+bob+py-duck*.98-landDip+(Math.random()-.5)*shake*.12,-z);cam.rotation.set((look?.4:-.1)+Math.cos(runPh*2)*.01*clamp(speed/8,0,1)+clamp(vy*.007,-.07,.06)+duck*.07,yaw+look,Math.sin(runPh)*.022*clamp(speed/8,0,1)*(1-duck)-vx*.014+duck*.07,'YXZ');ARM.hide=!!look;
+ const tf=(innerWidth<innerHeight?92:74)+clamp(speed-9,0,12)*1.5+duck*5;if(Math.abs(cam.fov-tf)>.05){cam.fov+=(tf-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
  updHands(dt,punch);updParts(dt);
  for(let i=flying.length-1;i>=0;i--){const f=flying[i];f.t+=dt;f.v.y-=18*dt;f.m.position.addScaledVector(f.v,dt);f.m.rotation.x+=dt*5;if(f.t>2){scene.remove(f.m);flying.splice(i,1)}}
  /* HUD */
@@ -339,6 +360,8 @@ function loop(now){requestAnimationFrame(loop);lastRaf=now;frame(now)}
 buildLevel(1);setWins();requestAnimationFrame(loop);
 {const bg=()=>{const n=performance.now();if(n-lastRaf>90&&n-lastT>14)frame(n)};try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));w.onmessage=bg}catch(e){setInterval(bg,16)}}
 $('go').onclick=async()=>{initAudio();if(AC.state==='suspended')AC.resume();$('go').disabled=true;$('start').style.display='none';started=true};
+function goFull(){if(document.fullscreenElement){document.exitFullscreen();return}const p=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.then)p.then(()=>{try{navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock(['KeyW','KeyT','KeyN','Escape'])}catch(e){}}).catch(()=>{})}
+addEventListener('beforeunload',e=>{if(started){e.preventDefault();e.returnValue=''}});
 $('slot1').onclick=()=>setMirror(!mirrorOn);
-window.__g={update,ARM,AP,setMirror,mirror,get md(){return md},set md(v){md=v},get x(){return x},obs:()=>obs,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get started(){return started}};
+window.__g={update,ARM,AP,setMirror,mirror,get md(){return md},set md(v){md=v},get x(){return x},obs:()=>obs,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get py(){return py},get duck(){return duck},get sliding(){return sliding},get streak(){return streak},jump:()=>{jumpBuf=.14},slide:()=>{slideBuf=.14},get started(){return started}};
 </script></body></html>
