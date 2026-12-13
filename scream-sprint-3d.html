@@ -56,6 +56,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .slot.on{border-color:#ffe14a;background:rgba(255,225,74,.22);box-shadow:0 0 14px rgba(255,225,74,.6)}
 #hint{max-width:min(300px,24vw);line-height:1.5}
 #streak{left:18px;top:84px;font-size:clamp(16px,3vh,30px);color:#ffb02e;opacity:0;transition:opacity .2s}
+#grab{left:50%;bottom:92px;transform:translateX(-50%);font:600 13px system-ui;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:12px;display:none;white-space:nowrap}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="status" class="hud disconnected">● TikFinity offline</div>
@@ -65,9 +66,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="pop" class="hud ol"></div><div id="big" class="hud ol"></div>
 <div id="wheel" class="hud"><div id="wheelP">▼</div><canvas id="wheelC" width="600" height="600"></canvas></div>
 <div id="legend" class="hud"><h4>🎁 GIFTS</h4><div id="legendRows"></div></div>
-<div id="toasts" class="hud"></div><div id="streak" class="hud ol">🔥 x0</div>
+<div id="toasts" class="hud"></div><div id="grab" class="hud">🖱 Click the game to look around with the mouse · Esc frees the cursor</div><div id="streak" class="hud ol">🔥 x0</div>
 <div id="hotbar"><div class="slot" id="slot1"><b>1</b><span>🪞</span><i>MIRROR</i></div><div class="slot"><b>2</b></div><div class="slot"><b>3</b></div><div class="slot"><b>4</b></div><div class="slot"><b>5</b></div></div>
-<div id="hint" class="hud">W run · A D dodge · SPACE jump · CTRL / SHIFT slide · 1 mirror · F fullscreen · M mute</div>
+<div id="hint" class="hud">W run · A D dodge · MOUSE look · SPACE jump · CTRL / SHIFT slide · 1 mirror · F fullscreen · M mute</div>
 <details id="test"><summary>🧪 TEST / SETTINGS ▸</summary><div id="testBody"></div></details>
 <div id="danger" class="hud"></div><div id="flash" class="hud"></div>
 <div id="start"><h1 class="ol">SCREAM SPRINT</h1><p>Hold W to run, A / D to dodge, SPACE to jump, CTRL (or SHIFT) to slide, 1 for the mirror. A monster is chasing you: hit things and it catches up. Beat 50 levels to score a win.<br><b style="color:#ffd84a">Press F for fullscreen</b> so Ctrl+W cannot close the tab while you slide.</p><button id="go">▶ START</button><p id="micMsg"></p><p style="font-size:11px;opacity:.6">Models: Scary Monster by L. (Sketchfab) · Cardboard Box by Dmitriy Korotkov, CC BY 4.0 (Sketchfab) · FPS Arms by BAMEN, CC BY 4.0 (Sketchfab)</p></div>
@@ -165,7 +166,7 @@ function buildLevel(n){
  for(const f of flying)scene.remove(f.m);flying.length=0;
  world=new THREE.Group();scene.add(world);rows=[];gates=[];obs=[];md=18;stun=0;vx=0;py=0;vy=0;sliding=false;duck=0;streak=0;
  const r=rng(n*7919+31),th=TH[(n-1)%TH.length];
- levelLen=170+Math.min(n,50)*7;const L=levelLen+60;
+ levelLen=270+Math.min(n,50)*10;const L=levelLen+60;
  scene.fog.color.set(0xa88c24);scene.background.copy(scene.fog.color);
  const wt=wallTex(th),ft=floorTex(th);ft.repeat.set(CW/3,L/3);
  const fl=new THREE.Mesh(new THREE.PlaneGeometry(CW,L),new THREE.MeshStandardMaterial({map:ft,roughness:.7,metalness:0}));fl.rotation.x=-Math.PI/2;fl.position.set(0,0,-L/2+20);world.add(fl);
@@ -213,8 +214,21 @@ function pathX(zz){let a={z:-10,x:0},b=null;for(const r of rows){if(r.z>zz){b=r;
 
 /* ---------- the monster ---------- */
 const MON_YAW=0;
-const monster=new THREE.Group();{const mm=model('monster');mm.rotation.y=MON_YAW;monster.add(mm);monster.userData.m=mm;const gl=new THREE.PointLight(0xff2020,1.0,9);gl.position.set(0,2.2,-3.2);monster.add(gl);scene.add(monster)}
-function updMonster(dt){const cg=state==='caught',mz=z-(cg?6.6-Math.min(stateT,.6)*2.2:Math.max(md+2.4,3));monster.position.set(cg?x:x*.6,Math.abs(Math.sin(time*9))*.1,-mz);monster.rotation.y=0;const mm=monster.userData.m;mm.rotation.z=Math.sin(time*9)*.06;mm.rotation.x=Math.sin(time*4.5)*.04}
+/* the model has no skeleton, so one is made here: a body bone and one bone per limb, weighted by where each vertex sits */
+const MONA={bones:[],ph:0,v:0},MPV=[[-.7,2.4,-.8],[.7,2.4,-.8],[-.7,2.3,1.6],[.7,2.3,1.6]];
+function mkMonster(){const M_=loadModel('monster'),g=new THREE.Group(),root=new THREE.Bone(),bones=[root];g.add(root);
+ for(const p of MPV){const b=new THREE.Bone();b.position.fromArray(p);root.add(b);bones.push(b)}
+ const sk=new THREE.Skeleton(bones,[new THREE.Matrix4(),...MPV.map(p=>new THREE.Matrix4().makeTranslation(-p[0],-p[1],-p[2]))]);
+ for(const p of M_.parts){const pos=p.g.attributes.position,n=pos.count,si=new Uint16Array(n*4),sw=new Float32Array(n*4);
+  for(let i=0;i<n;i++){const X=pos.getX(i),Z=pos.getZ(i),w=smooth(clamp((Math.abs(X)-.5)/.45,0,1));si[i*4+1]=1+(X>0?1:0)+(Z>.4?2:0);sw[i*4]=1-w;sw[i*4+1]=w}
+  p.g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));p.g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));p.m.skinning=true;p.m.needsUpdate=true;
+  const m=new THREE.SkinnedMesh(p.g,p.m);m.frustumCulled=false;g.add(m);m.bind(sk,new THREE.Matrix4())}
+ MONA.bones=bones;return g}
+const monster=new THREE.Group();{const mm=mkMonster();monster.add(mm);const gl=new THREE.PointLight(0xff2020,1.0,9);gl.position.set(0,2.2,-3.2);monster.add(gl);scene.add(monster)}
+function updMonster(dt){const cg=state==='caught',mz=z-(cg?6.6-Math.min(stateT,.6)*2.2:Math.max(md+2.4,3));monster.position.set(cg?x:x*.6,0,-mz);
+ const v=cg?3:MONA.v,k=clamp(v/4,0,1);MONA.ph+=dt*(v<.2?1.2:Math.min(17,5+v*.8));const ph=MONA.ph,B=MONA.bones,PH=[0,Math.PI,Math.PI,0];
+ B[0].position.y=Math.abs(Math.sin(ph))*.1*k+Math.sin(time*2)*.03;B[0].rotation.set(Math.sin(ph*2)*.025*k,Math.sin(ph)*.07*k,Math.sin(ph)*.05*k);
+ for(let i=0;i<4;i++){const b=B[i+1],s=Math.sin(ph+PH[i]),c=Math.cos(ph+PH[i]);b.rotation.x=.34*s*k;b.rotation.z=(i%2?-1:1)*Math.max(0,c)*.1*k;b.position.y=MPV[i][1]+Math.max(0,c)*.38*k}}
 
 /* ---------- first-person arms (rigged model) + hand mirror ---------- */
 const AP={rig:[0,-1.37,.17],sp:.08,rx:.24,ry:0,curl:1.0,ax:'x',thumb:.3,m:{x:-.06,y:.02,z:.1,rx:.42,ry:0,rz:0,curl:1.3},mp:[-.025,-.03,-.08],mr:[-.42,.3,0],ms:.5,sw:.12};
@@ -240,7 +254,7 @@ const mirror=new THREE.Group();{const wood=M(0x6b3d1e,{roughness:.6}),gold=M(0xd
  ARM.ctl[0].add(mirror);mirror.visible=false}
 let mirrorOn=false,mirK=0;const _qf=new THREE.Quaternion(),_ev=new THREE.Euler(),_v3=new THREE.Vector3();
 function setMirror(on){mirrorOn=on;const s=$('slot1');if(s)s.classList.toggle('on',on)}
-function renderMirror(){if(mirK<.3)return;rearCam.position.copy(cam.position);rearCam.rotation.set(.04,Math.PI+cam.rotation.y*.5,0,'YXZ');for(const m of ARM.meshes)m.visible=false;mirror.visible=false;
+function renderMirror(){if(mirK<.3)return;rearCam.position.copy(cam.position);rearCam.rotation.set(.04,Math.PI+yaw*.5,0,'YXZ');for(const m of ARM.meshes)m.visible=false;mirror.visible=false;
  renderer.setRenderTarget(mirRT);renderer.render(scene,rearCam);renderer.setRenderTarget(null);for(const m of ARM.meshes)m.visible=true;mirror.visible=true}
 function updHands(dt,punch){const run=clamp(speed/10,0,1)*(sliding?.2:1),JY=py;mirK+=((mirrorOn?1:0)-mirK)*Math.min(1,dt*9);const show=!ARM.hide;for(const m of ARM.meshes)m.visible=show;
  for(let s=0;s<2;s++){const c=ARM.ctl[s],sx=s?1:-1,ph=runPh+(s?Math.PI:0),sw=Math.sin(ph),u=c.userData;
@@ -262,6 +276,7 @@ function burst(px,py,pz,n,col,sp){for(let i=0;i<n;i++){const p=parts[pI=(pI+1)%P
 function updParts(dt){for(let i=0;i<PN;i++){const p=parts[i];if(p.l>0){p.l-=dt;p.v.y-=9*dt;p.p.addScaledVector(p.v,dt);pPos[i*3]=p.p.x;pPos[i*3+1]=p.p.y;pPos[i*3+2]=p.p.z;pCol[i*3]=p.c.r;pCol[i*3+1]=p.c.g;pCol[i*3+2]=p.c.b}else pPos[i*3+1]=-99}pGeo.attributes.position.needsUpdate=true;pGeo.attributes.color.needsUpdate=true}
 
 /* ---------- audio + microphone ---------- */
+let mSens=+(localStorage.getItem('ss_msens')||1);
 let AC=null,master=null,muted=false,analyser=null,micBuf=null,micOK=false,loud=0,rawLoud=0,noiseFloor=.012,sens=+(localStorage.getItem('ss_sens')||1),fakeT=0,pushT=0,hornT=0,freezeT=0;
 function initAudio(){if(AC)return;AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.5;master.connect(AC.destination)}
 function beep(f,d,type,vol,f2,delay){if(!AC||muted)return;const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol||.1,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.02)}
@@ -282,7 +297,7 @@ function flash(o){$('flash').style.opacity=o;setTimeout(()=>$('flash').style.opa
 function setWins(){$('wins').textContent=wins+'/'+WINS_GOAL+' WINS'}
 
 /* ---------- game flow ---------- */
-function gotoLevel(n,quiet){level=clamp(n,1,MAX_LEVEL);buildLevel(level);state='run';stateT=0;$('big').style.display='none';if(!quiet)flash(.5)}
+function gotoLevel(n,quiet){lookYaw=0;lookPitch=0;level=clamp(n,1,MAX_LEVEL);buildLevel(level);state='run';stateT=0;$('big').style.display='none';if(!quiet)flash(.5)}
 function levelDone(){if(level>=MAX_LEVEL){wins++;setWins();state='win';stateT=0;sfx.win();$('big').style.display='block';$('big').innerHTML='<span style="color:#7cff6b">'+(wins>=WINS_GOAL?'ALL '+WINS_GOAL+' WINS!':'WIN '+wins+' / '+WINS_GOAL)+'</span>';burst(x,2.5,-z-4,120,[0x19e3ff,0xff4fd8,0x7cff6b,0xffe14a],9);if(wins>=WINS_GOAL)wins=0}
  else{sfx.level();gotoLevel(level+1)}}
 function changeLevel(d,who,label){if(state==='caught')return;const n=clamp(level+d,1,MAX_LEVEL);popup((d>0?'⬆ UP ':'⬇ DOWN ')+Math.abs(d)+' LEVEL'+(Math.abs(d)>1?'S':''),who,d>0?'#7cff6b':'#ff6b6b');if(d>0)sfx.level();else sfx.down();if(state!=='win')gotoLevel(n)}
@@ -313,7 +328,7 @@ function onGift(k,who,count){const g=GIFTS[k];if(!g)return;toast(g.ic+' '+(who||
 function onFollow(who){doPush(who,2)}
 {const tb=$('testBody');const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{initAudio();f()};tb.appendChild(b)};
  for(const k of LEG)mk(GIFTS[k].ic+' '+GIFTS[k].ef,()=>onGift(k,'TestViewer'));mk('➕ Follow',()=>onFollow('TestViewer'));mk('⏭ Finish level',()=>{z=levelLen-2});mk('🏆 Level 50',()=>gotoLevel(50));mk('↺ Level 1',()=>gotoLevel(1));mk('🎤 Use mic too',()=>{if(!micOK)initMic()});
- const l=document.createElement('label');l.innerHTML='Mic sensitivity <input id="sens" type="range" min="0.3" max="4" step="0.1">';tb.appendChild(l);$('sens').value=sens;$('sens').oninput=e=>{sens=+e.target.value;localStorage.setItem('ss_sens',sens)}}
+ const l=document.createElement('label');l.innerHTML='Mic sensitivity <input id="sens" type="range" min="0.3" max="4" step="0.1">';tb.appendChild(l);$('sens').value=sens;$('sens').oninput=e=>{sens=+e.target.value;localStorage.setItem('ss_sens',sens)};const l2=document.createElement('label');l2.innerHTML='Mouse sensitivity <input id="msens" type="range" min="0.2" max="3" step="0.1">';tb.appendChild(l2);$('msens').value=mSens;$('msens').oninput=e=>{mSens=+e.target.value;localStorage.setItem('ss_msens',mSens)}}
 let ws=null;function connect(){const st=$('status');st.className='hud connecting';st.textContent='● TikFinity: connecting…';try{ws=new WebSocket(WS_URL)}catch(e){setTimeout(connect,4000);return}
  ws.onopen=()=>{st.className='hud connected';st.textContent='● TikFinity connected'};ws.onclose=()=>{st.className='hud disconnected';st.textContent='● TikFinity offline';setTimeout(connect,4000)};ws.onerror=()=>{};
  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const d=m.data||{};
@@ -323,7 +338,7 @@ connect();
 
 /* ---------- main loop ---------- */
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat)jumpBuf=.14}if(SLK.includes(e.code)&&!e.repeat)slideBuf=.14;if(e.ctrlKey&&started&&!['KeyW','KeyT','KeyN'].includes(e.code))e.preventDefault();if(e.code==='KeyF'&&!e.repeat)goFull();if(e.code==='Digit1'||e.code==='Numpad1'){if(!e.repeat)setMirror(!mirrorOn)}if(e.code==='KeyM'){muted=!muted;toast(muted?'🔇 Muted':'🔊 Sound on')}});addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
-let camRoll=0,boostT=0,stepAcc=0,punch=0,shake=0,py=0,vy=0,sliding=false,slideAge=0,duck=0,jumpBuf=0,slideBuf=0,landDip=0,streak=0,best=0;
+let lookYaw=0,lookPitch=0,camRoll=0,boostT=0,stepAcc=0,punch=0,shake=0,py=0,vy=0,sliding=false,slideAge=0,duck=0,jumpBuf=0,slideBuf=0,landDip=0,streak=0,best=0;
 const SLK=['ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyS','ArrowDown'];
 function setStreak(v){streak=v;if(v>best)best=v;const e=$('streak');e.style.opacity=v>=3?1:0;e.textContent='🔥 x'+v+' STREAK';if(v===10||v===25||v===50||v===100){popup('x'+v+' STREAK!','no hits','#ffb02e')}}
 function update(dt){time+=dt;readMic(dt);updWheel(dt);
@@ -354,7 +369,7 @@ function update(dt){time+=dt;readMic(dt);updWheel(dt);
    if(!o.solid){o.hit=true;setStreak(0);speed*=o.full?.45:.55;if(o.full){stun=.18;sliding=false;popup(o.msg||(o.k==='jump'?'TRIPPED!':'BONK!'),'','#ff6b6b')}else if(o.msg){stun=.15;popup(o.msg,'','#ff6b6b');vx=(dx>=0?1:-1)*7}sfx.bump();shake=Math.max(shake,.3);world.remove(o.mesh);scene.add(o.mesh);flying.push({m:o.mesh,v:new THREE.Vector3((dx>0?-1:1)*(2+Math.random()*3),5+Math.random()*3,-speed-6),t:0});continue}
    if(px<pz*.8){x+=(dx>=0?1:-1)*px;vx=0}else{if(speed>3){setStreak(0);sfx.bump();shake=Math.max(shake,.5);stun=.35;burst(x,1.4,-z-1,10,0xffffff,4)}z=o.z-.95*(dz>=0?1:-1);speed=0}}
   /* the monster */
-  const mV=(z<4&&stateT<5)?0:maxV*(.5+Math.min(level,50)*.004);stateT+=dt;md+=(speed-mV*(punch?.6:1))*dt;md=Math.min(md,22);
+  const mV=(z<4&&stateT<5)?0:maxV*(.6+Math.min(level,50)*.004);MONA.v=mV;stateT+=dt;md+=(speed-mV*(punch?.6:1))*dt;md=Math.min(md,22);
   beatT-=dt;if(md<12&&beatT<=0){beatT=lerp(.35,1.0,clamp(md/12,0,1));sfx.beat()}growlT-=dt;if(md<6&&growlT<=0){growlT=1.2;sfx.growl()}
   if(md<=1.3&&pushT<=0){state='caught';stateT=0;sfx.caught();flash(.6);$('big').style.display='block';$('big').innerHTML='<span style="color:#ff3b3b">CAUGHT!</span>'}
   if(z>=levelLen){levelDone()}
@@ -367,7 +382,7 @@ function update(dt){time+=dt;readMic(dt);updWheel(dt);
  runPh+=speed*dt*1.35;stepAcc+=(py>0||sliding)?0:speed*dt;if(stepAcc>2.6){stepAcc=0;sfx.step()}
  duck+=((sliding?1:0)-duck)*Math.min(1,dt*13);landDip*=Math.exp(-dt*10);const air=py>0?1:0;
  bob=Math.sin(runPh*2)*.018*clamp(speed/8,0,1)*(1-duck)*(1-air);camRoll+=(vx*.012-camRoll)*Math.min(1,dt*6);shake=Math.max(0,shake-dt*2);
- cam.position.set(x,1.72+bob+py-duck*.98-landDip,-z);cam.rotation.set((look?.4:-.1)+clamp(vy*.005,-.05,.04)+duck*.07,yaw+look,-camRoll+duck*.07,'YXZ');ARM.hide=!!look;
+ cam.position.set(x,1.72+bob+py-duck*.98-landDip,-z);const lk=state==='caught'?1-smooth(clamp(stateT/.35,0,1)):1;cam.rotation.set((look?.4:-.1)+lookPitch*lk+clamp(vy*.005,-.05,.04)+duck*.07,yaw+look+lookYaw*lk,-camRoll+duck*.07,'YXZ');ARM.hide=!!look;
  const tf=(innerWidth<innerHeight?92:74)+clamp(speed-9,0,12)*1.5+duck*5;if(Math.abs(cam.fov-tf)>.05){cam.fov+=(tf-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
  updHands(dt,punch);updParts(dt);
  for(let i=flying.length-1;i>=0;i--){const f=flying[i];f.t+=dt;f.v.y-=18*dt;f.m.position.addScaledVector(f.v,dt);f.m.rotation.x+=dt*5;if(f.t>2){scene.remove(f.m);flying.splice(i,1)}}
@@ -379,9 +394,14 @@ function frame(now){if(now<=lastT)return;const dt=Math.min(.05,(now-lastT)/1000)
 function loop(now){requestAnimationFrame(loop);lastRaf=now;frame(now)}
 buildLevel(1);setWins();requestAnimationFrame(loop);
 {const bg=()=>{const n=performance.now();if(n-lastRaf>90&&n-lastT>14)frame(n)};try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));w.onmessage=bg}catch(e){setInterval(bg,16)}}
-$('go').onclick=async()=>{initAudio();if(AC.state==='suspended')AC.resume();$('go').disabled=true;$('start').style.display='none';started=true};
-function goFull(){if(document.fullscreenElement){document.exitFullscreen();return}const p=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.then)p.then(()=>{try{navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock(['KeyW','KeyT','KeyN','Escape'])}catch(e){}}).catch(()=>{})}
+$('go').onclick=async()=>{initAudio();if(AC.state==='suspended')AC.resume();$('go').disabled=true;$('start').style.display='none';started=true;grab();$('grab').style.display=document.pointerLockElement===CV?'none':'block'};
+function goFull(){if(document.fullscreenElement){document.exitFullscreen();return}const p=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.then)p.then(()=>{try{navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock(['KeyW','KeyT','KeyN'])}catch(e){}}).catch(()=>{})}
 addEventListener('beforeunload',e=>{if(started){e.preventDefault();e.returnValue=''}});
+/* mouse look: the cursor is hidden and locked while you play (click or right-click to grab it, Esc to free it) */
+const CV=$('c');function grab(){if(started&&document.pointerLockElement!==CV&&CV.requestPointerLock)try{const p=CV.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}}
+addEventListener('mousedown',e=>{if(!started||e.target.closest('#test,#hotbar,#start'))return;grab()});addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('mousemove',e=>{const lock=document.pointerLockElement===CV;if(!lock&&!(e.buttons&2))return;const k=.0023*mSens;lookYaw-=e.movementX*k;lookPitch=clamp(lookPitch-e.movementY*k,-1.1,1.1);if(lookYaw>Math.PI)lookYaw-=Math.PI*2;if(lookYaw<-Math.PI)lookYaw+=Math.PI*2});
+document.addEventListener('pointerlockchange',()=>{const l=document.pointerLockElement===CV;$('grab').style.display=l||!started?'none':'block';document.body.style.cursor=l?'none':''});
 $('slot1').onclick=()=>setMirror(!mirrorOn);
-window.__g={update,ARM,AP,setMirror,mirror,get md(){return md},set md(v){md=v},get x(){return x},obs:()=>obs,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get py(){return py},get duck(){return duck},get sliding(){return sliding},get streak(){return streak},jump:()=>{jumpBuf=.14},slide:()=>{slideBuf=.14},get started(){return started}};
+window.__g={update,ARM,AP,setMirror,mirror,get md(){return md},set md(v){md=v},get x(){return x},obs:()=>obs,get z(){return z},set z(v){z=v},get level(){return level},get speed(){return speed},get wins(){return wins},keys,gates:()=>gates,get levelLen(){return levelLen},get state(){return state},gotoLevel,onGift,onFollow,setFake:v=>{fakeT=v},get py(){return py},setLook:(a,b)=>{lookYaw=a;lookPitch=b},get duck(){return duck},get sliding(){return sliding},get streak(){return streak},jump:()=>{jumpBuf=.14},slide:()=>{slideBuf=.14},get started(){return started}};
 </script></body></html>
